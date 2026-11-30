@@ -60,8 +60,10 @@ Solo crocchette secche da 2 a 12 mm.
 
 ## Distributore
 
-- **Calibrazione con la bilancia**: eroga 5 porzioni di prova, pesale, e NIDO calcola i grammi veri per porzione
-  (le prove non contano come pasto; se rimetti le crocchette nel serbatoio la stima resta giusta). Aggiorna anche il peso intero sul C1.
+- **Calibrazione con la bilancia**: svuota la ciotola e fai tara, eroga almeno 5 porzioni di prova, pesale.
+  Le porzioni sono quelle che il distributore conferma di aver erogato. Puoi fare fino a 5 pesate: NIDO usa la media
+  e dice se sono coerenti. Le prove non contano come pasto; se rimetti le crocchette nel serbatoio la stima resta giusta.
+  Aggiorna anche il peso intero (1–20 g) sul C1.
 - **Pulsante**: quante porzioni dà il tasto sul distributore (e il pasto da Home Assistant); **spuntino**.
 - **Massimo al giorno**: oltre, i pasti a distanza vengono rifiutati (il programma e il tasto no).
 - **Blocca i tasti**, **LED spento di notte** (21–9), peso della porzione, dati del dispositivo, segnale, firmware.

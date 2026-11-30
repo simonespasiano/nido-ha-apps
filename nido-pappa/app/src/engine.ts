@@ -33,6 +33,12 @@ export interface Feeder {
 
 interface Counters { day: string; portions: number; weight: number | null; ts: number }
 interface Pending { ieee: string; ts: number; who: string | null; reason: string | null; portions: number }
+/** una pesata: porzioni erogate davvero e grammi sulla bilancia */
+export interface Weighing { ts: number; portions: number; grams: number; per: number }
+/** prova di calibrazione in corso: porzioni chieste e, quando il distributore le conferma, quelle erogate */
+export interface CalTest { ts: number; requested: number; dispensed: number | null; feedingId: number | null }
+export interface Calibration { test: CalTest | null; history: Weighing[] }
+export const MAX_WEIGHINGS = 5;
 type Listener = (what: string) => void;
 
 export class Engine {
@@ -189,6 +195,10 @@ export class Engine {
     }
     const fd: Feeding = { ts: now, feeder: ieee, portions, grams: Math.round(grams * 10) / 10, source, who, reason, planned };
     fd.id = this.store.insertFeeding(fd);
+    if (reason === 'calibrazione') {
+      const c = this.calibration(f);
+      if (c.test && c.test.dispensed == null) this.setS('calib', ieee, { ...c, test: { ...c.test, dispensed: portions, feedingId: fd.id } });
+    }
     const what = source === 'schedule' ? `programma${planned ? ` delle ${hm(planned)}` : ''}` : source === 'remote' ? `a distanza${who ? ` da ${who}` : ''}${reason ? ` (${reason})` : ''}` : 'pulsante sul distributore';
     this.log(`${portionsTxt(portions)}${grams ? ` (≈ ${g0(grams)})` : ''} — ${what}${late ? ' · rilevato all\'avvio di NIDO' : ''}`, ieee, 'pasto', who);
     if (source === 'manual' && this.global.alerts.manual) {
@@ -302,7 +312,8 @@ export class Engine {
   perDay(f: Feeder) {
     const now = Date.now();
     const since = now - 14 * 86_400_000;
-    const list = this.store.feedings(since, now + 1, f.dev.ieee);
+    // le prove di calibrazione non sono cibo per l'animale: non entrano nel consumo medio
+    const list = this.store.feedings(since, now + 1, f.dev.ieee).filter(x => x.reason !== 'calibrazione');
     const first = list[0]?.ts;
     if (first && now - first > 2 * 86_400_000) {
       const days = (now - Math.max(since, first)) / 86_400_000;
@@ -368,23 +379,70 @@ export class Engine {
     return [item('desiccant', f.settings.desiccantDays, 'Essiccante'), item('bowl', f.settings.bowlDays, 'Ciotola'), item('tank', f.settings.tankDays, 'Serbatoio')];
   }
 
-  /** misura con la bilancia: porzioni erogate e grammi pesati → grammi per porzione */
-  calibrate(ieee: string, portions: number, grams: number, putBack: boolean, who: string | null) {
+  calibration(f: Feeder): Calibration { return this.getS<Calibration>('calib', f.dev.ieee, { test: null, history: [] }); }
+
+  /** eroga le porzioni di prova: non contano come pasto e il numero erogato lo conferma il distributore */
+  async calibrationTest(ieee: string, portions: number, who: string | null) {
     const f = this.must(ieee);
-    const n = Math.round(Number(portions)), g = Number(grams);
-    if (!(n >= 1 && n <= MAX_PORTIONS) || !(g > 0 && g < 500)) throw new Error('Porzioni o grammi non validi');
-    const per = Math.round(g / n * 10) / 10;
-    if (per < 0.5 || per > 40) throw new Error(`${per} g per porzione non è plausibile: ripeti la pesata`);
-    f.settings = sanitizeFeeder({ calibratedGrams: per }, f.settings);
+    const c = this.calibration(f);
+    // la prova si registra prima del comando: la conferma del distributore può arrivare subito
+    this.setS('calib', ieee, { ...c, test: { ts: Date.now(), requested: Math.round(portions), dispensed: null, feedingId: null } });
+    try { return await this.feed(ieee, portions, { who, reason: 'calibrazione' }, { ignoreLimit: true }); }
+    catch (e) { this.setS('calib', ieee, c); throw e; }
+    finally { this.emit('state'); }
+  }
+
+  /**
+   * Una pesata. Le porzioni sono quelle che il distributore ha confermato per la prova in corso
+   * (o quelle indicate, se le crocchette sono uscite in un altro modo). Il valore usato è la media
+   * pesata delle ultime pesate: più pesate, valore più stabile.
+   */
+  calibrate(ieee: string, grams: number, putBack: boolean, who: string | null, portions?: number | null) {
+    const f = this.must(ieee);
+    const c = this.calibration(f);
+    if (c.test && c.test.dispensed == null && Date.now() - c.test.ts < 60_000) throw new Error('Il distributore non ha ancora confermato le porzioni erogate: aspetta qualche secondo');
+    const n = Math.round(Number(c.test?.dispensed ?? portions));
+    const g = Number(grams);
+    if (!(n >= 1 && n <= MAX_PORTIONS)) throw new Error(c.test ? 'Il distributore non ha confermato l\'erogazione: indica quante porzioni sono uscite' : 'Indica quante porzioni hai pesato');
+    if (!(g > 0 && g < 500)) throw new Error('Indica i grammi pesati');
+    const per = g / n;
+    if (per < 0.5 || per > 40) throw new Error(`${(Math.round(per * 10) / 10).toString().replace('.', ',')} g a porzione non è plausibile: controlla la tara e ripeti la pesata`);
+    const history = [...c.history, { ts: Date.now(), portions: n, grams: Math.round(g * 10) / 10, per: Math.round(per * 100) / 100 }].slice(-MAX_WEIGHINGS);
+    const avg = history.reduce((s, w) => s + w.grams, 0) / history.reduce((s, w) => s + w.portions, 0);
+    f.settings = sanitizeFeeder({ calibratedGrams: avg }, f.settings);
     this.setS('feeder', ieee, f.settings);
-    const dev = Math.min(20, Math.max(1, Math.round(per)));
-    try { this.send(f, { portion_weight: dev }); f.state.portion_weight = dev; } catch { /* il distributore si aggiorna al prossimo collegamento */ }
-    // le crocchette pesate e rimesse nel serbatoio tornano nel conto di quelle rimaste
+    const dev = Math.min(20, Math.max(1, Math.round(avg)));
+    try { if (num(f.state.portion_weight) !== dev) { this.send(f, { portion_weight: dev }); f.state.portion_weight = dev; } } catch { /* si aggiorna al prossimo collegamento */ }
+    // il pasto di prova prende i grammi veri; se le crocchette tornano nel serbatoio, tornano anche nel conto
+    if (c.test?.feedingId) this.store.updateFeedingGrams(c.test.feedingId, Math.round(g * 10) / 10);
     const t = this.tank(f);
     if (putBack && t.known) this.store.insertRefill({ ts: Date.now(), feeder: ieee, kind: 'aggiunta', grams: g, levelAfter: Math.min(f.settings.capacityGrams, t.level + g), who });
-    this.log(`Calibrazione: ${portionsTxt(n)} = ${g} g → ${String(per).replace('.', ',')} g per porzione (sul distributore ${dev} g)`, ieee, 'impostazioni', who);
+    this.setS('calib', ieee, { test: null, history } satisfies Calibration);
+    const fmt = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ',');
+    this.log(`Pesata: ${portionsTxt(n)} = ${fmt(g)} g → ${fmt(per)} g a porzione${history.length > 1 ? `; media di ${history.length} pesate ${fmt(avg)} g` : ''} (sul distributore ${dev} g)`, ieee, 'impostazioni', who);
     this.emit('state');
-    return per;
+    return { per, avg, history };
+  }
+
+  /** cancella le pesate e torna al peso impostato sul distributore */
+  calibrationReset(ieee: string, who: string | null) {
+    const f = this.must(ieee);
+    this.setS('calib', ieee, { test: null, history: [] } satisfies Calibration);
+    f.settings = { ...f.settings, calibratedGrams: null };
+    this.setS('feeder', ieee, f.settings);
+    this.log(`Calibrazione azzerata: si usa il peso del distributore (${num(f.state.portion_weight) ?? '?'} g)${who ? ` — da ${who}` : ''}`, ieee, 'impostazioni', who);
+    this.emit('state');
+  }
+
+  calibrationView(f: Feeder) {
+    const c = this.calibration(f);
+    const h = c.history;
+    const pers = h.map(w => w.per);
+    const mean = pers.length ? pers.reduce((a, b) => a + b, 0) / pers.length : null;
+    // differenza fra le pesate (scarto massimo dalla media, in %): dice se le porzioni sono regolari
+    const spread = mean && pers.length > 1 ? Math.round(Math.max(...pers.map(p => Math.abs(p - mean))) / mean * 100) : null;
+    const stale = c.test && c.test.dispensed == null && Date.now() - c.test.ts > 60_000;
+    return { test: stale ? { ...c.test, dispensed: null, failed: true } : c.test, history: h, spread, max: MAX_WEIGHINGS };
   }
 
   /* ---------- giornata ---------- */
@@ -426,7 +484,7 @@ export class Engine {
       update: s.update ?? null, meals: this.meals(f), next: this.nextMeals(f, 4), gpp: this.gpp(f),
       last, lastText: last ? SOURCE_LABEL[last.source] : null,
       today: this.today(f), tank: this.tank(f), maintenance: this.maintenanceView(f),
-      pets, target, settings: f.settings,
+      pets, target, settings: f.settings, calibration: this.calibrationView(f),
     };
   }
 
@@ -477,7 +535,7 @@ export class Engine {
     this.setS('missedChecked', ieee, to);
     if (!this.scheduleActive(f)) return;
     for (const o of occ) {
-      const hit = this.store.feedings(o.ts - 5 * 60_000, o.ts + after + 60_000, ieee).some(x => x.source === 'schedule' || Math.abs(x.ts - o.ts) < 3 * 60_000);
+      const hit = this.store.feedings(o.ts - 5 * 60_000, o.ts + after + 60_000, ieee).some(x => x.reason !== 'calibrazione' && (x.source === 'schedule' || Math.abs(x.ts - o.ts) < 3 * 60_000));
       if (hit) continue;
       const why = f.online === false ? 'il distributore non era raggiungibile' : f.state.error ? 'il distributore segnala un problema di erogazione' : 'il distributore non ha segnalato nessuna erogazione';
       this.log(`Pasto delle ${hm(o.ts)} (${portionsTxt(o.meal.size)}) non confermato: ${why}`, ieee, 'saltato');

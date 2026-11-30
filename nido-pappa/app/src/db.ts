@@ -60,6 +60,8 @@ export class Store {
     return Number(r.g);
   }
 
+  updateFeedingGrams(id: number, grams: number) { this.db.prepare(`UPDATE feedings SET grams = ? WHERE id = ?`).run(grams, id); }
+
   deleteFeeding(id: number) { this.db.prepare(`DELETE FROM feedings WHERE id = ?`).run(id); }
 
   insertEvent(e: AppEvent) {

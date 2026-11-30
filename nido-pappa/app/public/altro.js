@@ -74,18 +74,7 @@ function renderDistributore() {
   const tog = (id, on, dis) => `<label class="toggle"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span></span></label>`;
   el.innerHTML = `
     <div class="two">
-      <div class="card">
-        <h2>⚖️ Calibrazione con la bilancia</h2>
-        <p class="note" style="margin:0">Le porzioni del C1 non hanno un peso fisso: dipende dalla forma delle crocchette. Con una pesata NIDO conosce i grammi veri.</p>
-        <div class="kv"><span>Adesso</span><b>${s.calibratedGrams ? `${n1(s.calibratedGrams)} g a porzione (misurati)` : `${f.portionWeight ?? '?'} g a porzione (valore del distributore, non misurato)`}</b></div>
-        <ol class="steps">
-          <li><span>Metti una ciotola vuota sulla bilancia e premi tara, poi mettila sotto l'uscita.</span></li>
-          <li><span>Eroga <input type="number" id="c-n" min="1" max="10" value="5" style="width:60px"> porzioni di prova <button class="btn small" id="c-test" ${f.online === false ? 'disabled' : ''}>Eroga</button><br><small class="muted">Più porzioni = misura più precisa. Non contano come pasto.</small></span></li>
-          <li><span>Pesa: <input type="number" id="c-g" min="1" max="500" step="0.1" style="width:80px"> g</span></li>
-          <li><span><label class="inline"><input type="checkbox" id="c-back" checked> Rimetto le crocchette nel serbatoio</label></span></li>
-        </ol>
-        <div class="dlg-actions"><button class="btn primary" id="c-ok">Calcola e salva</button></div>
-      </div>
+      <div class="card" id="cal-card"></div>
       <div class="card">
         <h2>Pulsante, spuntino e limiti</h2>
         <div class="form">
@@ -120,11 +109,7 @@ function renderDistributore() {
         <p class="note" style="margin:0">Alimentazione: 5 V 1 A (alimentatore non incluso). Con 3 batterie D (LR20) nel fondo continua a erogare e resta collegato durante un blackout. È anche un ripetitore Zigbee.</p>
       </div>
     </div>`;
-  el.querySelector('#c-test').onclick = async () => { await run(() => fApi('calibrate/test', { portions: Number(el.querySelector('#c-n').value) }), r => r.message); later(); };
-  el.querySelector('#c-ok').onclick = async () => {
-    const r = await run(() => fApi('calibrate', { portions: Number(el.querySelector('#c-n').value), grams: Number(el.querySelector('#c-g').value), putBack: el.querySelector('#c-back').checked }));
-    toast(`${n1(r.grams)} g a porzione: salvato`); await refresh();
-  };
+  renderCal();
   el.querySelector('#s-save').onclick = async () => {
     const v = id => el.querySelector(id).value;
     await run(() => fApi('settings', { buttonPortions: Number(v('#s-btn')), snackPortions: Number(v('#s-snack')), missedAfterMin: Number(v('#s-miss')), maxDailyGrams: Number(v('#s-max')), name: v('#s-name') }), 'Salvato');
@@ -136,6 +121,75 @@ function renderDistributore() {
   el.querySelector('#d-refresh').onclick = async () => { await run(() => fApi('refresh', {}), 'Richiesta inviata'); later(); };
 }
 loaders.distributore = () => renderDistributore();
+
+/* ---------- calibrazione ----------
+   I valori scritti stanno in calForm, così ridisegnare la scheda non li cancella mai. */
+const calForm = { portions: 5, grams: '', manual: '', putBack: true };
+let calPoll = null;
+function renderCal() {
+  const el = $('#cal-card');
+  const f = F();
+  if (!el || !f) return;
+  const c = f.calibration, t = c.test, s = f.settings;
+  const avg = s.calibratedGrams;
+  const waiting = t && t.dispensed == null && !t.failed;
+  const needManual = !t || t.failed;
+  const spreadTxt = c.spread == null ? '' : c.spread <= 5 ? `pesate coerenti (±${c.spread}%)` : c.spread <= 15 ? `differenza normale per crocchette irregolari (±${c.spread}%)` : `pesate molto diverse (±${c.spread}%): controlla la tara e fai un'altra pesata`;
+  el.innerHTML = `
+    <h2>⚖️ Calibrazione con la bilancia</h2>
+    <p class="note" style="margin:0">Il C1 non pesa: una porzione è un giro della ruota e i grammi dipendono dalla forma delle crocchette. Con la bilancia NIDO conosce i grammi veri. Più pesate fai (fino a ${c.max}), più il valore è stabile: NIDO usa la media.</p>
+    <div class="kv"><span>Valore usato</span><b>${avg ? `${n1(avg)} g a porzione · ${c.history.length ? `media di ${c.history.length} ${c.history.length === 1 ? 'pesata' : 'pesate'}` : 'misurato'}` : `${f.portionWeight ?? '?'} g a porzione · valore del distributore, non misurato`}</b>
+      ${spreadTxt ? `<span>Affidabilità</span><b class="${c.spread > 15 ? 'warn' : ''}">${spreadTxt}</b>` : ''}</div>
+    <ol class="steps">
+      <li><span>Togli la ciotola dal distributore, <b>svuotala</b>, appoggiala sulla bilancia e fai <b>tara</b>. Poi rimettila al suo posto.</span></li>
+      <li><span>${waiting ? `⏳ Erogo ${porz(t.requested)}… aspetto la conferma del distributore`
+        : t && !t.failed ? `✅ Il distributore ha erogato <b>${porz(t.dispensed)}</b> alle ${hhmm(t.ts)}${t.dispensed !== t.requested ? ` <span class="warn">(chieste ${t.requested})</span>` : ''} <button class="btn small" id="c-again">Rifai</button>`
+        : `Eroga <input type="number" id="c-n" min="1" max="10" value="${calForm.portions}" style="width:60px"> porzioni di prova <button class="btn small" id="c-test" ${f.online === false ? 'disabled' : ''}>Eroga</button>
+           ${t?.failed ? `<br><span class="warn">Il distributore non ha confermato l'erogazione delle ${t.requested} porzioni.</span>` : ''}
+           <br><small class="muted">Almeno 5 porzioni per una misura precisa. Le prove non contano come pasto dell'animale.</small>`}</span></li>
+      <li><span>Rimetti la ciotola sulla bilancia: <input type="number" id="c-g" min="1" max="500" step="0.1" value="${esc(calForm.grams)}" style="width:80px"> g
+        ${needManual ? `<br><small class="muted">${t?.failed ? 'Quante porzioni sono uscite?' : 'Se le crocchette sono uscite in un altro modo (pulsante, app Aqara), indica quante porzioni hai pesato:'}</small> <input type="number" id="c-man" min="1" max="10" value="${esc(calForm.manual)}" style="width:60px"> porz.` : ''}</span></li>
+      <li><span><label class="inline"><input type="checkbox" id="c-back" ${calForm.putBack ? 'checked' : ''}> Rimetto le crocchette nel serbatoio</label></span></li>
+    </ol>
+    <div class="dlg-actions">${c.history.length || avg ? '<button class="btn danger small" id="c-reset">Azzera calibrazione</button><span style="flex:1"></span>' : ''}<button class="btn primary" id="c-ok" ${waiting ? 'disabled' : ''}>Salva la pesata</button></div>
+    ${c.history.length ? `<div class="scroll"><table class="mini"><tr><th>Pesata</th><th>Porzioni</th><th>Grammi</th><th>g a porzione</th></tr>
+      ${c.history.slice().reverse().map(w => `<tr><td>${when(w.ts)}</td><td>${w.portions}</td><td>${n1(w.grams)}</td><td>${n1(w.per)}</td></tr>`).join('')}</table></div>` : ''}`;
+  const bind = (id, k, fn = v => v) => { const i = el.querySelector(id); if (i) i.oninput = () => calForm[k] = fn(i.value); };
+  bind('#c-n', 'portions', Number); bind('#c-g', 'grams'); bind('#c-man', 'manual');
+  el.querySelector('#c-back').onchange = e => calForm.putBack = e.target.checked;
+  el.querySelector('#c-test')?.addEventListener('click', async () => {
+    await run(() => fApi('calibrate/test', { portions: calForm.portions }), r => r.message);
+    pollCal();
+  });
+  el.querySelector('#c-again')?.addEventListener('click', async () => {
+    if (!confirm('Erogare di nuovo le porzioni di prova? La prova precedente non pesata viene scartata.')) return;
+    await run(() => fApi('calibrate/test', { portions: calForm.portions }), r => r.message);
+    pollCal();
+  });
+  el.querySelector('#c-ok').onclick = async () => {
+    const r = await run(() => fApi('calibrate', { grams: Number(calForm.grams), putBack: calForm.putBack, portions: calForm.manual ? Number(calForm.manual) : null }));
+    toast(`Pesata salvata: ${n1(r.per)} g a porzione${r.history.length > 1 ? ` · media ${n1(r.avg)} g` : ''}`);
+    calForm.grams = ''; calForm.manual = '';
+    await refresh(true); renderCal();
+  };
+  el.querySelector('#c-reset')?.addEventListener('click', async () => {
+    if (!confirm('Cancellare tutte le pesate e tornare al peso impostato sul distributore?')) return;
+    await run(() => fApi('calibrate/reset', {}), 'Calibrazione azzerata'); await refresh(true); renderCal();
+  });
+}
+/** dopo "Eroga" ridisegna solo la calibrazione finché il distributore conferma (al massimo 70 secondi) */
+function pollCal() {
+  clearInterval(calPoll);
+  const until = Date.now() + 70_000;
+  const step = async () => {
+    await refresh(true);
+    renderCal();
+    const t = F()?.calibration.test;
+    if (!t || t.dispensed != null || t.failed || Date.now() > until) clearInterval(calPoll);
+  };
+  calPoll = setInterval(step, 1500);
+  step();
+}
 
 /* ---------- avvisi ---------- */
 async function renderAvvisi() {

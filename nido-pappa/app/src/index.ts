@@ -13,7 +13,7 @@ import { statistics } from './stats.js';
 import { DAYS, DAYS_LABEL, DAYS_SET, MAX_MEALS, MAX_PORTIONS, SOURCE_LABEL, sanitizeFeeder, sanitizeGlobal, sanitizeMeals, sanitizePet } from './model.js';
 import { setupPlancia } from './plancia.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pappa] ${m}`);
 
@@ -101,13 +101,14 @@ async function main() {
   });
   app.post('/api/feeders/:id/calibrate/test', async (p, _q, req, b) => {
     F(p.id);
-    try { return { ok: true, message: await engine.feed(p.id, Number(b?.portions ?? 5), ctx(req, 'calibrazione'), { ignoreLimit: true }) }; }
+    try { return { ok: true, message: await engine.calibrationTest(p.id, Number(b?.portions ?? 5), who(req) ?? 'pannello NIDO') }; }
     catch (e) { throw bad(e); }
   });
   app.post('/api/feeders/:id/calibrate', (p, _q, req, b) => {
     F(p.id);
-    return { ok: true, grams: tryBad(() => engine.calibrate(p.id, Number(b?.portions), Number(b?.grams), !!b?.putBack, who(req))) };
+    return { ok: true, ...tryBad(() => engine.calibrate(p.id, Number(b?.grams), !!b?.putBack, who(req), b?.portions == null ? null : Number(b.portions))) };
   });
+  app.post('/api/feeders/:id/calibrate/reset', (p, _q, req) => { F(p.id); engine.calibrationReset(p.id, who(req)); return { ok: true }; });
   app.post('/api/feeders/:id/settings', (p, _q, req, b) => {
     const f = F(p.id);
     const next = tryBad(() => sanitizeFeeder(b ?? {}, f.settings));
