@@ -13,7 +13,7 @@ import { statistics } from './stats.js';
 import { DAYS, DAYS_LABEL, DAYS_SET, MAX_MEALS, MAX_PORTIONS, SOURCE_LABEL, sanitizeFeeder, sanitizeGlobal, sanitizeMeals, sanitizePet } from './model.js';
 import { setupPlancia } from './plancia.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pappa] ${m}`);
 
@@ -34,6 +34,7 @@ async function main() {
   link.onDevices(() => engine.syncDevices());
   link.onState((id, p) => { try { engine.onState(id, p); } catch (e) { log(`Errore: ${e instanceof Error ? e.stack : e}`); } });
   link.onAvailability((id, on) => engine.onAvailability(id, on));
+  link.onDeviceError?.((id, m) => engine.onDeviceError(id, m));
   let linkError: string | null = null;
   try { await link.start(); }
   catch (err) { linkError = err instanceof Error ? err.message : String(err); log(linkError); }
@@ -74,9 +75,8 @@ async function main() {
   });
   app.post('/api/feeders/:id/option', (p, _q, req, b) => {
     F(p.id);
-    if (!['child_lock', 'led_indicator', 'portion_weight', 'serving_size'].includes(b?.key)) throw new HttpError(400, 'Impostazione sconosciuta');
+    if (!['child_lock', 'led_indicator', 'portion_weight'].includes(b?.key)) throw new HttpError(400, 'Impostazione sconosciuta');
     tryBad(() => engine.setOption(p.id, b.key, b.value, who(req)));
-    if (b.key === 'serving_size') { const f = F(p.id); engine.saveFeeder(p.id, sanitizeFeeder({ buttonPortions: Number(b.value) }, f.settings)); }
     return { ok: true };
   });
   app.post('/api/feeders/:id/suspend', (p, _q, req, b) => {
@@ -109,12 +109,16 @@ async function main() {
     return { ok: true, ...tryBad(() => engine.calibrate(p.id, Number(b?.grams), !!b?.putBack, who(req), b?.portions == null ? null : Number(b.portions))) };
   });
   app.post('/api/feeders/:id/calibrate/reset', (p, _q, req) => { F(p.id); engine.calibrationReset(p.id, who(req)); return { ok: true }; });
-  app.post('/api/feeders/:id/settings', (p, _q, req, b) => {
+  app.post('/api/feeders/:id/settings', async (p, _q, req, b) => {
     const f = F(p.id);
     const next = tryBad(() => sanitizeFeeder(b ?? {}, f.settings));
     engine.saveFeeder(p.id, next);
-    if (next.buttonPortions !== f.state.serving_size && f.online !== false) { try { engine.setOption(p.id, 'serving_size', next.buttonPortions, who(req)); } catch { /* al prossimo collegamento */ } }
     engine.log(`Impostazioni modificate${who(req) ? ` — da ${who(req)}` : ''}`, p.id, 'impostazioni', who(req));
+    // le porzioni del pulsante si scrivono sul distributore con conferma, anche se sembrano già giuste
+    if (b?.buttonPortions != null && f.online !== false) {
+      try { await engine.setButtonPortions(p.id, next.buttonPortions, who(req)); }
+      catch (e) { return { ok: true, settings: next, warning: `Salvato, ma ${e instanceof Error ? e.message.toLowerCase() : e}; NIDO riprova da solo` }; }
+    }
     return { ok: true, settings: next };
   });
   app.post('/api/feeders/:id/refresh', (p) => {

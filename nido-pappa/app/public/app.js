@@ -145,8 +145,8 @@ function feederCard(f) {
           <div class="stepper"><button class="btn round" data-step="-1" aria-label="Meno">−</button>
             <div class="sp center"><b data-portions>${st}</b><small>${st === 1 ? 'porz.' : 'porz.'}</small><div class="muted" data-grams style="font-size:12px">≈ ${g(st * f.gpp)}</div></div>
             <button class="btn round" data-step="1" aria-label="Più">+</button></div>
-          <div class="actions"><button class="btn primary big" data-feed-now ${f.online === false ? 'disabled' : ''}>🍽 Dai da mangiare</button>
-            <button class="btn" data-feed="${f.settings.snackPortions}" data-reason="spuntino" ${f.online === false ? 'disabled' : ''}>🍪 Spuntino</button></div>
+          <div class="actions"><button class="btn primary big" data-feed-now ${f.online === false || f.busy ? 'disabled' : ''}>${f.busy ? '⏳ Sto erogando…' : '🍽 Dai da mangiare'}</button>
+            <button class="btn" data-feed="${f.settings.snackPortions}" data-reason="spuntino" ${f.online === false || f.busy ? 'disabled' : ''}>🍪 Spuntino</button></div>
         </div>
         <div class="actions">
           ${f.scheduleActive ? `<button class="btn small" data-skip ${next ? '' : 'disabled'}>⏭ Salta il prossimo</button><button class="btn small" data-suspend>⏸ Sospendi il programma</button>` : '<button class="btn small" data-resume>▶︎ Riattiva il programma</button>'}
@@ -199,7 +199,7 @@ function renderOggi() {
   });
 }
 loaders.oggi = () => renderOggi();
-const later = () => { setTimeout(refresh, 2500); setTimeout(refresh, 6000); };
+const later = () => { refresh(); [2500, 6000, 12000, 20000, 35000].forEach(ms => setTimeout(() => refresh(true), ms)); };
 
 function suspendDialog() {
   const f = F();

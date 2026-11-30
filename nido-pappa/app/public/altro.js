@@ -112,7 +112,7 @@ function renderDistributore() {
   renderCal();
   el.querySelector('#s-save').onclick = async () => {
     const v = id => el.querySelector(id).value;
-    await run(() => fApi('settings', { buttonPortions: Number(v('#s-btn')), snackPortions: Number(v('#s-snack')), missedAfterMin: Number(v('#s-miss')), maxDailyGrams: Number(v('#s-max')), name: v('#s-name') }), 'Salvato');
+    await run(() => fApi('settings', { buttonPortions: Number(v('#s-btn')), snackPortions: Number(v('#s-snack')), missedAfterMin: Number(v('#s-miss')), maxDailyGrams: Number(v('#s-max')), name: v('#s-name') }), r => r.warning || 'Salvato');
     refresh();
   };
   el.querySelector('#o-lock').onchange = async e => { await run(() => fApi('option', { key: 'child_lock', value: e.target.checked ? 'LOCK' : 'UNLOCK' }), e.target.checked ? 'Tasti bloccati' : 'Tasti sbloccati').catch(() => refresh()); };

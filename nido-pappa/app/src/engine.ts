@@ -49,6 +49,16 @@ export class Engine {
   private ownWrites = new Map<string, number>(); // `${ieee}:${chiave}` → istante dell'ultima scrittura di NIDO
   private listeners: Listener[] = [];
   private startedAt = Date.now();
+  /** ultimo valore di porzioni pubblicato da Zigbee2MQTT per distributore, con l'istante */
+  private servingEcho = new Map<string, { v: number | null; ts: number }>();
+  /** ultimo errore di scrittura segnalato da Zigbee2MQTT per distributore */
+  private writeError = new Map<string, { ts: number; message: string }>();
+  /** distributore occupato da un comando (dall'invio fino al ripristino del pulsante) */
+  private busy = new Map<string, number>();
+  /** chi aspetta la fine di un'erogazione */
+  private waiters = new Map<string, ((portions: number) => void)[]>();
+  /** ultima volta che NIDO ha riscritto le porzioni del pulsante */
+  private asserted = new Map<string, number>();
 
   constructor(readonly link: Link, readonly home: Home, readonly store: Store, private logFn: (m: string) => void) {
     this.global = { ...DEFAULT_GLOBAL, ...(store.getSetting<GlobalSettings>('global') ?? {}) };
@@ -134,6 +144,7 @@ export class Engine {
     if (!f) return;
     const prev = f.state;
     f.state = { ...prev, ...p };
+    if ('serving_size' in p) this.servingEcho.set(ieee, { v: num(p.serving_size), ts: Date.now() });
     f.lastSeen = Date.now();
     if (f.online === null) f.online = true;
     this.detectFeeding(f, p);
@@ -154,6 +165,13 @@ export class Engine {
     if (p.update?.state === 'available' && prev.update?.state !== 'available')
       this.log(`Aggiornamento del firmware disponibile${p.update.latest_version ? ` (${p.update.latest_version})` : ''}: si installa da Zigbee2MQTT → OTA`, ieee, 'dispositivi');
     this.emit('state');
+  }
+
+  /** Zigbee2MQTT segnala che una scrittura sul distributore non è riuscita */
+  onDeviceError(ieee: string, message: string) {
+    if (!this.feeders.has(ieee)) return;
+    this.writeError.set(ieee, { ts: Date.now(), message });
+    this.logFn(`[${this.nameOf(ieee)}] Zigbee2MQTT: ${message}`);
   }
 
   private recentOwn(ieee: string, k: string) { return Date.now() - (this.ownWrites.get(`${ieee}:${k}`) ?? 0) < 60_000; }
@@ -185,7 +203,8 @@ export class Engine {
     // comando partito da NIDO (o da Home Assistant tramite NIDO): chi e perché
     const pi = this.pending.findIndex(x => x.ieee === ieee && now - x.ts < 120_000);
     let who: string | null = null, reason: string | null = null;
-    if (pi >= 0 && source !== 'schedule') { ({ who, reason } = this.pending[pi]); this.pending.splice(pi, 1); source = 'remote'; }
+    let asked: number | null = null;
+    if (pi >= 0 && source !== 'schedule') { ({ who, reason } = this.pending[pi]); asked = this.pending[pi].portions; this.pending.splice(pi, 1); source = 'remote'; }
     const gpp = this.gpp(f);
     const grams = f.settings.calibratedGrams ? portions * f.settings.calibratedGrams : deltaWeight != null && deltaWeight > 0 ? deltaWeight : portions * gpp;
     let planned: number | null = null;
@@ -201,6 +220,17 @@ export class Engine {
     }
     const what = source === 'schedule' ? `programma${planned ? ` delle ${hm(planned)}` : ''}` : source === 'remote' ? `a distanza${who ? ` da ${who}` : ''}${reason ? ` (${reason})` : ''}` : 'pulsante sul distributore';
     this.log(`${portionsTxt(portions)}${grams ? ` (≈ ${g0(grams)})` : ''} — ${what}${late ? ' · rilevato all\'avvio di NIDO' : ''}`, ieee, 'pasto', who);
+    this.waiters.get(ieee)?.splice(0).forEach(w => w(portions));
+    // il distributore ha erogato un numero di porzioni diverso da quello atteso: lo si dice subito e si corregge il pulsante
+    const expected = asked ?? (source === 'manual' && !this.busy.has(ieee) ? f.settings.buttonPortions : null);
+    if (expected != null && portions !== expected) {
+      const msg = source === 'manual'
+        ? `Il pulsante ha erogato ${portionsTxt(portions)} invece di ${expected}: NIDO lo riporta a ${portionsTxt(expected)}`
+        : `Chieste ${portionsTxt(expected)}, il distributore ne ha erogate ${portions}`;
+      this.log(msg, ieee, 'errore');
+      this.notify('error', `${this.nameOf(f)}: porzioni diverse da quelle chieste`, `${msg} (≈ ${g0(grams)}).`, true, `mismatch_${ieee}`);
+      if (source === 'manual') this.asserted.delete(ieee);
+    }
     if (source === 'manual' && this.global.alerts.manual) {
       const ppl = this.home.people();
       const nobody = ppl.length > 0 && !ppl.some(x => x.home);
@@ -220,21 +250,98 @@ export class Engine {
     return this.store.feedings(d.getTime(), Date.now() + 1, ieee).filter(x => x.reason !== 'calibrazione').reduce((s, x) => s + x.grams, 0);
   }
 
+  isBusy(ieee: string) { const t = this.busy.get(ieee); return t != null && Date.now() - t < 120_000; }
+
+  /**
+   * Imposta le porzioni sul distributore e aspetta la conferma di Zigbee2MQTT. Non si fida mai del valore
+   * già in memoria: il C1 può non applicare una scrittura (ad esempio mentre il motore gira) e allora il valore
+   * in memoria non è quello vero.
+   */
+  private async setServing(f: Feeder, n: number) {
+    const ieee = f.dev.ieee, t0 = Date.now();
+    this.send(f, { serving_size: n });
+    const step = this.link.kind === 'demo' ? 20 : 100;
+    for (let waited = 0; waited < 6000; waited += step) {
+      await sleep(step);
+      const err = this.writeError.get(ieee);
+      if (err && err.ts >= t0 && /serving_size/.test(err.message)) throw new Error('Il distributore non ha accettato il numero di porzioni');
+      const echo = this.servingEcho.get(ieee);
+      if (echo && echo.ts >= t0 && echo.v === n) { await sleep(this.link.kind === 'demo' ? 20 : 400); return; }
+    }
+    throw new Error('Il distributore non ha confermato il numero di porzioni');
+  }
+
+  private waitDispense(ieee: string, ms: number): Promise<number | null> {
+    return new Promise(resolve => {
+      const done = (p: number | null) => { clearTimeout(t); const l = this.waiters.get(ieee) ?? []; const i = l.indexOf(cb); if (i >= 0) l.splice(i, 1); resolve(p); };
+      const cb = (p: number) => done(p);
+      const t = setTimeout(() => done(null), ms);
+      this.waiters.set(ieee, [...(this.waiters.get(ieee) ?? []), cb]);
+    });
+  }
+
   async feed(ieee: string, portions: number, ctx: Ctx, opts: { ignoreLimit?: boolean } = {}) {
     const f = this.must(ieee);
     const n = Math.round(portions);
     if (!(n >= 1 && n <= MAX_PORTIONS)) throw new Error(`Porzioni da 1 a ${MAX_PORTIONS}`);
     if (f.online === false) throw new Error('Il distributore non è raggiungibile');
+    if (this.isBusy(ieee)) throw new Error('Il distributore sta ancora erogando il comando precedente: riprova tra qualche secondo');
     const gpp = this.gpp(f);
     if (!opts.ignoreLimit && f.settings.maxDailyGrams > 0 && gpp > 0 && this.todayGrams(ieee) + n * gpp > f.settings.maxDailyGrams)
       throw new Error(`Supererebbe il limite di ${f.settings.maxDailyGrams} g al giorno (oggi già ${g0(this.todayGrams(ieee))})`);
+    this.busy.set(ieee, Date.now());
+    try {
+      // sempre: le porzioni giuste, confermate, prima di erogare. Senza conferma non si eroga.
+      await this.setServing(f, n);
+    } catch (e) {
+      this.busy.delete(ieee);
+      this.log(`Comando di ${portionsTxt(n)} non inviato: ${e instanceof Error ? e.message.toLowerCase() : e}`, ieee, 'errore', ctx.who);
+      throw e;
+    }
     this.pending.push({ ieee, ts: Date.now(), who: ctx.who, reason: ctx.reason, portions: n });
-    if (num(f.state.serving_size) !== n) { this.send(f, { serving_size: n }); await sleep(this.link.kind === 'demo' ? 50 : 1500); }
+    const dispensed = this.waitDispense(ieee, (this.link.kind === 'demo' ? 3_000 : 20_000) + n * 4_000);
     this.send(f, { feed: 'START' });
-    // il pulsante sul distributore torna a erogare le porzioni scelte nelle impostazioni
-    if (n !== f.settings.buttonPortions) setTimeout(() => { try { this.send(f, { serving_size: f.settings.buttonPortions }); } catch { /* ritenta al prossimo comando */ } }, this.link.kind === 'demo' ? 300 : 8000);
     this.log(`Comando inviato: ${portionsTxt(n)}${ctx.who ? ` — da ${ctx.who}` : ''}`, ieee, 'comando', ctx.who);
+    // il pulsante torna alle sue porzioni solo a erogazione finita (con il motore in funzione il C1 può ignorare la scrittura)
+    void this.afterFeed(f, n, dispensed);
     return `Erogo ${portionsTxt(n)}${gpp ? ` (≈ ${g0(n * gpp)})` : ''}`;
+  }
+
+  private async afterFeed(f: Feeder, n: number, dispensed: Promise<number | null>) {
+    const ieee = f.dev.ieee;
+    try {
+      const got = await dispensed;
+      if (got == null) this.log(`Il distributore non ha confermato l'erogazione di ${portionsTxt(n)}`, ieee, 'errore');
+      await sleep(this.link.kind === 'demo' ? 50 : 2_000);
+      await this.restoreButton(f);
+    } finally { this.busy.delete(ieee); this.emit('state'); }
+  }
+
+  /** riporta il pulsante alle porzioni delle impostazioni, con conferma e fino a 3 tentativi */
+  private async restoreButton(f: Feeder, silent = true) {
+    const want = f.settings.buttonPortions;
+    let last: unknown = null;
+    for (let i = 0; i < 3; i++) {
+      try { await this.setServing(f, want); this.asserted.set(f.dev.ieee, Date.now()); if (!silent) this.log(`Il pulsante eroga ${portionsTxt(want)}`, f.dev.ieee, 'impostazioni'); return true; }
+      catch (e) { last = e; await sleep(this.link.kind === 'demo' ? 50 : 5_000); }
+    }
+    this.log(`Non riesco a riportare il pulsante a ${portionsTxt(want)} (${last instanceof Error ? last.message.toLowerCase() : last}): il pulsante potrebbe erogarne un numero diverso`, f.dev.ieee, 'errore');
+    this.notify('error', `${this.nameOf(f)}: porzioni del pulsante da controllare`, `NIDO non riesce a riportare il pulsante a ${portionsTxt(want)}. Controlla il distributore.`, true, `button_${f.dev.ieee}`);
+    return false;
+  }
+
+  /** porzioni del pulsante cambiate dalle impostazioni */
+  async setButtonPortions(ieee: string, n: number, who: string | null) {
+    const f = this.must(ieee);
+    if (this.isBusy(ieee)) throw new Error('Il distributore sta erogando: riprova tra qualche secondo');
+    f.settings = sanitizeFeeder({ buttonPortions: n }, f.settings);
+    this.setS('feeder', ieee, f.settings);
+    this.busy.set(ieee, Date.now());
+    try {
+      await this.setServing(f, f.settings.buttonPortions);
+      this.asserted.set(ieee, Date.now());
+      this.log(`Il pulsante eroga ${portionsTxt(f.settings.buttonPortions)}${who ? ` — da ${who}` : ''}`, ieee, 'impostazioni', who);
+    } finally { this.busy.delete(ieee); this.emit('settings'); }
   }
 
   setSchedule(ieee: string, meals: Meal[], who: string | null) {
@@ -252,11 +359,11 @@ export class Engine {
     return meals.map(m => `${mealTime(m)} ×${m.size}${m.days === 'everyday' ? '' : ` (${DAYS_LABEL[m.days]})`}`).join(', ');
   }
 
-  setOption(ieee: string, key: 'child_lock' | 'led_indicator' | 'portion_weight' | 'serving_size', value: string | number, who: string | null) {
+  setOption(ieee: string, key: 'child_lock' | 'led_indicator' | 'portion_weight', value: string | number, who: string | null) {
     const f = this.must(ieee);
     const ok = key === 'child_lock' ? ['LOCK', 'UNLOCK'].includes(String(value))
       : key === 'led_indicator' ? ['ON', 'OFF'].includes(String(value))
-      : key === 'portion_weight' ? Number(value) >= 1 && Number(value) <= 20 : Number(value) >= 1 && Number(value) <= MAX_PORTIONS;
+      : Number(value) >= 1 && Number(value) <= 20;
     if (!ok) throw new Error('Valore non valido');
     const v = typeof value === 'number' ? Math.round(value) : value;
     this.send(f, { [key]: v });
@@ -264,7 +371,7 @@ export class Engine {
     const label: Record<string, string> = {
       child_lock: v === 'LOCK' ? 'Tasti del distributore bloccati' : 'Tasti del distributore sbloccati',
       led_indicator: v === 'ON' ? 'LED spento di notte (21–9)' : 'LED sempre acceso',
-      portion_weight: `Peso della porzione sul distributore: ${v} g`, serving_size: `Il pulsante eroga ${portionsTxt(Number(v))}`,
+      portion_weight: `Peso della porzione sul distributore: ${v} g`,
     };
     this.log(`${label[key]}${who ? ` — da ${who}` : ''}`, ieee, 'impostazioni', who);
     this.emit('state');
@@ -484,7 +591,7 @@ export class Engine {
       update: s.update ?? null, meals: this.meals(f), next: this.nextMeals(f, 4), gpp: this.gpp(f),
       last, lastText: last ? SOURCE_LABEL[last.source] : null,
       today: this.today(f), tank: this.tank(f), maintenance: this.maintenanceView(f),
-      pets, target, settings: f.settings, calibration: this.calibrationView(f),
+      pets, target, settings: f.settings, calibration: this.calibrationView(f), busy: this.isBusy(f.dev.ieee),
     };
   }
 
@@ -497,6 +604,14 @@ export class Engine {
       const s = this.suspension(f);
       if (s?.until != null && now >= s.until && f.online !== false) { try { this.resume(ieee, { who: null, reason: s.reason.startsWith('salta') ? 'pasto saltato, si riprende' : 'fine della sospensione' }); } catch { /* ritenta */ } }
       this.checkMissed(f, now);
+      // ogni ora (e all'avvio) NIDO riscrive le porzioni del pulsante: una scrittura persa non resta mai a lungo
+      if (f.online && f.lastSeen && !this.isBusy(ieee) && now - (this.asserted.get(ieee) ?? 0) > 3_600_000) {
+        this.asserted.set(ieee, now);
+        this.busy.set(ieee, now);
+        const was = num(f.state.serving_size);
+        this.restoreButton(f).then(ok => { if (ok && was != null && was !== f.settings.buttonPortions) this.log(`Pulsante riportato a ${portionsTxt(f.settings.buttonPortions)} (il distributore era a ${was})`, ieee, 'impostazioni'); })
+          .finally(() => this.busy.delete(ieee));
+      }
       // distributore offline da più di 5 minuti
       if (f.online === false && f.offlineSince && now - f.offlineSince > 5 * 60_000 && !this.getS<boolean>('offlineNotified', ieee, false)) {
         this.setS('offlineNotified', ieee, true);

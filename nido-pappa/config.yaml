@@ -1,5 +1,5 @@
 name: NIDO Pappa
-version: "0.1.1"
+version: "0.1.2"
 slug: nido_pappa
 description: Distributore di crocchette Aqara C1 in chiaro - pasti e programma, crocchette rimaste, pasti saltati, calibrazione, animali, diario e statistiche
 url: https://github.com/simonespasiano/nido-ha-apps

@@ -16,4 +16,4 @@ COPY app/public ./public
 COPY app/plancia ./plancia
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist/index.js"]
 
-LABEL io.hass.type="addon" io.hass.version="0.1.1"
+LABEL io.hass.type="addon" io.hass.version="0.1.2"

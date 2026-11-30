@@ -25,6 +25,8 @@ export interface Link {
   onState(cb: (ieee: string, payload: Record<string, any>) => void): void;
   onAvailability(cb: (ieee: string, online: boolean) => void): void;
   onDevices(cb: () => void): void;
+  /** errori di scrittura segnalati da Zigbee2MQTT per un distributore */
+  onDeviceError?(cb: (ieee: string, message: string) => void): void;
   /** per le entità di NIDO in Home Assistant (stesso broker) */
   mqtt?: Mqtt;
 }
@@ -38,6 +40,7 @@ export class Z2MLink implements Link {
   private stateCbs: ((ieee: string, p: Record<string, any>) => void)[] = [];
   private availCbs: ((ieee: string, online: boolean) => void)[] = [];
   private devCbs: (() => void)[] = [];
+  private errCbs: ((ieee: string, message: string) => void)[] = [];
   private subscribed = new Set<string>();
   /** handler aggiuntivi per altri topic (comandi delle entità di NIDO) */
   extra: ((topic: string, payload: string) => void)[] = [];
@@ -52,7 +55,7 @@ export class Z2MLink implements Link {
     this.mqtt = new Mqtt({ ...c, clientId: `nido_pappa-${Math.random().toString(16).slice(2, 8)}`, will: { topic: 'nido_pappa/disponibile', payload: 'offline', retain: true }, log: this.log });
     this.mqtt.onConnect = () => { this.connected = true; this.connectCbs.forEach(cb => cb()); };
     this.mqtt.onMessage = (t, p) => this.onMessage(t, p);
-    for (const t of ['bridge/devices', 'bridge/state', 'bridge/info']) this.mqtt.subscribe(`${this.base}/${t}`);
+    for (const t of ['bridge/devices', 'bridge/state', 'bridge/info', 'bridge/logging']) this.mqtt.subscribe(`${this.base}/${t}`);
     this.mqtt.start();
     // aspetta il collegamento (al massimo 10 s): se il broker non risponde l'app parte lo stesso e ritenta
     for (let i = 0; i < 40 && !this.mqtt.connected; i++) await new Promise(r => setTimeout(r, 250));
@@ -63,6 +66,7 @@ export class Z2MLink implements Link {
   onState(cb: (ieee: string, p: Record<string, any>) => void) { this.stateCbs.push(cb); }
   onAvailability(cb: (ieee: string, online: boolean) => void) { this.availCbs.push(cb); }
   onDevices(cb: () => void) { this.devCbs.push(cb); }
+  onDeviceError(cb: (ieee: string, message: string) => void) { this.errCbs.push(cb); }
 
   set(friendly: string, payload: Record<string, unknown>) {
     if (!this.mqtt?.connected) throw new Error('Broker MQTT non collegato');
@@ -86,6 +90,16 @@ export class Z2MLink implements Link {
     }
     if (rest === 'bridge/info') {
       try { const j = JSON.parse(payload); this.bridge.version = j.version ?? null; this.bridge.permitJoin = !!j.permit_join; } catch { /* ignora */ }
+      return;
+    }
+    if (rest === 'bridge/logging') {
+      // es. "Publish 'set' 'serving_size' to 'Pappa cucina' failed: ..."
+      try {
+        const j = JSON.parse(payload);
+        if (j.level !== 'error' || typeof j.message !== 'string') return;
+        const dev = this.list.find(d => j.message.includes(`'${d.friendly}'`));
+        if (dev) this.errCbs.forEach(cb => cb(dev.ieee, j.message));
+      } catch { /* ignora */ }
       return;
     }
     if (rest.startsWith('bridge/')) return;
