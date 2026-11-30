@@ -1,0 +1,16 @@
+configuration:
+  plancia:
+    name: Crea la plancia
+    description: Plancia "NIDO Pappa" con l'app a tutto schermo, da scegliere anche come pagina iniziale
+  base_topic:
+    name: Topic di Zigbee2MQTT
+    description: Il "base_topic" di Zigbee2MQTT (di solito zigbee2mqtt)
+  distributori:
+    name: Distributori
+    description: Nomi Zigbee2MQTT dei distributori da gestire. Vuoto = tutti gli Aqara C1 trovati
+  pubblica_in_home_assistant:
+    name: Crea le entità in Home Assistant
+    description: Pasto, spuntino, crocchette rimaste, prossimo pasto, problemi e programma come entità (via MQTT), utilizzabili in plance, automazioni e assistenti vocali
+  conserva_giorni:
+    name: Giorni di storico
+    description: Per quanti giorni tenere pasti, diario e ricariche

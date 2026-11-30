@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NIDO Pappa</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pappa.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM7 7.5c0-1 .8-1.8 1.8-1.8M12 6c0-1.3 1-2.3 2.3-2.3M16.5 8c0-.8.6-1.4 1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>NIDO Pappa</h1>
+        <p id="subtitle">Caricamento…</p>
+      </div>
+    </div>
+    <div class="head-right">
+      <select id="feeder-sel" hidden aria-label="Distributore"></select>
+      <div id="statepill" class="plant" hidden></div>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="oggi" aria-selected="true">Oggi</button>
+    <button role="tab" data-tab="programma" aria-selected="false">Programma</button>
+    <button role="tab" data-tab="serbatoio" aria-selected="false">Crocchette</button>
+    <button role="tab" data-tab="animali" aria-selected="false">Animali</button>
+    <button role="tab" data-tab="diario" aria-selected="false">Diario</button>
+    <button role="tab" data-tab="statistiche" aria-selected="false">Statistiche</button>
+    <button role="tab" data-tab="distributore" aria-selected="false">Distributore</button>
+    <button role="tab" data-tab="impostazioni" aria-selected="false">Avvisi</button>
+  </nav>
+
+  <main>
+    <section id="tab-oggi" class="tab"><div id="oggi"><p class="note">Caricamento…</p></div></section>
+    <section id="tab-programma" class="tab" hidden><div id="programma"></div></section>
+    <section id="tab-serbatoio" class="tab" hidden><div id="serbatoio"></div></section>
+    <section id="tab-animali" class="tab" hidden><div id="animali"></div></section>
+    <section id="tab-diario" class="tab" hidden>
+      <div class="toolbar">
+        <label>Tipo
+          <select id="ev-kind">
+            <option value="">Tutti</option>
+            <option value="pasto">Pasti</option>
+            <option value="saltato">Pasti non confermati</option>
+            <option value="comando">Comandi</option>
+            <option value="programma">Programma</option>
+            <option value="serbatoio">Crocchette</option>
+            <option value="manutenzione">Manutenzione</option>
+            <option value="errore">Problemi</option>
+            <option value="connessione">Connessione</option>
+            <option value="impostazioni">Impostazioni</option>
+            <option value="dispositivi">Dispositivo</option>
+          </select>
+        </label>
+        <div id="demo-tools" class="demo-tools" hidden></div>
+      </div>
+      <div id="events" class="events"></div>
+    </section>
+    <section id="tab-statistiche" class="tab" hidden><div id="statistiche"></div></section>
+    <section id="tab-distributore" class="tab" hidden><div id="distributore"></div></section>
+    <section id="tab-impostazioni" class="tab" hidden><div id="impostazioni"></div></section>
+  </main>
+
+  <dialog id="dlg" aria-labelledby="dlg-title">
+    <form method="dialog" class="dlg-head">
+      <div><h2 id="dlg-title"></h2><p id="dlg-sub"></p></div>
+      <button class="icon-btn" aria-label="Chiudi">✕</button>
+    </form>
+    <div id="dlg-body"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <footer id="footer"></footer>
+
+  <script src="app.js"></script>
+  <script src="programma.js"></script>
+  <script src="serbatoio.js"></script>
+  <script src="altro.js"></script>
+</body>
+</html>
