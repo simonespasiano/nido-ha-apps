@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NIDO Pannelli</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pannelli.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="7" width="4.2" height="4.2" rx="1" fill="currentColor"/><rect x="12.8" y="7" width="4.2" height="4.2" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="7" y="12.8" width="10" height="4.2" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      <div><h1>NIDO Pannelli</h1><p id="subtitle">Caricamento…</p></div>
+    </div>
+    <div class="head-actions">
+      <label class="sr" for="sel-pannello">Pannello</label>
+      <select id="sel-pannello" aria-label="Pannello"></select>
+      <span id="stato-pannello" class="plant" hidden></span>
+      <button class="btn" id="btn-invia" type="button" title="Manda di nuovo pagine e stati al pannello">Invia di nuovo</button>
+      <button class="btn primary" id="btn-salva" type="button" disabled>Salva e invia</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <div id="banner"></div>
+    <div class="editor">
+      <section class="card col-pagine" aria-labelledby="t-pagine">
+        <div class="card-head"><h2 id="t-pagine">Pagine</h2><button class="btn small" id="btn-pagina" type="button">+ Pagina</button></div>
+        <ol id="lista-pagine" class="lista-pagine"></ol>
+        <div id="pagina-edit" class="f-sec" hidden>
+          <h3>Pagina selezionata</h3>
+          <label class="campo">Nome <input type="text" id="pg-nome" maxlength="24"></label>
+          <div class="f-row">
+            <button class="btn small" id="pg-icona" type="button"><i class="mdi" id="pg-icona-i"></i> Icona</button>
+            <button class="btn small" id="pg-su" type="button" aria-label="Sposta su"><i class="mdi mdi-arrow-up"></i></button>
+            <button class="btn small" id="pg-giu" type="button" aria-label="Sposta giù"><i class="mdi mdi-arrow-down"></i></button>
+            <button class="btn small danger" id="pg-elimina" type="button">Elimina</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="col-anteprima" aria-label="Anteprima del pannello">
+        <div class="device" id="device">
+          <div class="schermo" id="schermo"></div>
+        </div>
+        <div class="sotto-anteprima">
+          <button class="btn primary" id="btn-card" type="button">+ Aggiungi card</button>
+          <p class="note">Tocca una card per modificarla. Le card mostrano gli stati veri di Home Assistant.</p>
+        </div>
+      </section>
+
+      <section class="card col-card" aria-labelledby="t-card">
+        <div class="card-head"><h2 id="t-card">Card</h2></div>
+        <div id="card-vuota" class="note">Seleziona una card nell'anteprima, oppure aggiungine una nuova.</div>
+        <div id="card-edit" hidden>
+          <div class="f-sec">
+            <h3>Entità</h3>
+            <button class="btn ent-btn" id="c-entita" type="button"></button>
+            <label class="campo">Nome sulla card <input type="text" id="c-nome" maxlength="40"></label>
+          </div>
+          <div class="f-sec">
+            <h3>Tipo</h3>
+            <div class="seg" id="c-tipo" role="group" aria-label="Tipo di card">
+              <button type="button" data-v="interruttore">Interruttore</button>
+              <button type="button" data-v="pulsante">Pulsante</button>
+              <button type="button" data-v="sensore">Sensore</button>
+              <button type="button" data-v="tapparella">Tapparella</button>
+              <button type="button" data-v="clima">Clima</button>
+            </div>
+            <label class="campo" id="c-azione-l">Al tocco <select id="c-azione"></select></label>
+            <label class="campo" id="c-passo-l">Passo della temperatura
+              <select id="c-passo"><option value="0.1">0,1°</option><option value="0.5">0,5°</option><option value="1">1°</option></select>
+            </label>
+          </div>
+          <div class="f-sec">
+            <h3>Aspetto</h3>
+            <div class="f-row">
+              <button class="btn" id="c-icona" type="button"><i class="mdi" id="c-icona-i"></i> Cambia icona</button>
+            </div>
+            <div class="colori" id="c-colori" role="group" aria-label="Colore"></div>
+            <div class="seg" id="c-largo" role="group" aria-label="Larghezza">
+              <button type="button" data-v="0">Mezza riga</button>
+              <button type="button" data-v="1">Riga intera</button>
+            </div>
+          </div>
+          <div class="f-sec">
+            <div class="f-row">
+              <button class="btn small" id="c-su" type="button" aria-label="Sposta prima"><i class="mdi mdi-arrow-up"></i></button>
+              <button class="btn small" id="c-giu" type="button" aria-label="Sposta dopo"><i class="mdi mdi-arrow-down"></i></button>
+              <button class="btn small" id="c-dup" type="button">Duplica</button>
+              <button class="btn small" id="c-prova" type="button">Prova</button>
+              <button class="btn small danger" id="c-elimina" type="button">Elimina</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer id="footer"></footer>
+
+  <dialog id="dlg-entita" class="wide">
+    <div class="dlg-head">
+      <div><h2>Scegli un'entità</h2><p>Dalle entità di Home Assistant, divise per stanza.</p></div>
+      <button class="icon-btn" type="button" data-chiudi aria-label="Chiudi">✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="text" id="ent-cerca" placeholder="Cerca per nome o entità…" aria-label="Cerca entità">
+      <div class="chips" id="ent-domini"></div>
+      <div id="ent-lista" class="ent-lista"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-icona" class="wide">
+    <div class="dlg-head">
+      <div><h2>Scegli un'icona</h2><p>Solo le icone incluse nel firmware del pannello.</p></div>
+      <button class="icon-btn" type="button" data-chiudi aria-label="Chiudi">✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="text" id="ico-cerca" placeholder="Cerca (es. luce, porta, termometro)…" aria-label="Cerca icona">
+      <div id="ico-lista" class="ico-lista"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

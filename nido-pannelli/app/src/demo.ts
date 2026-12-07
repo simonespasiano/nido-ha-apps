@@ -1,0 +1,58 @@
+/** Home Assistant simulato per provare l'app sul computer (npm run demo). */
+import type { Area, HAState, Home } from './home.js';
+
+const ora = () => new Date().toISOString();
+const st = (entity_id: string, state: string, attributes: Record<string, any>): HAState => ({ entity_id, state, attributes, last_changed: ora() });
+
+export class DemoHome implements Home {
+  readonly kind = 'demo' as const;
+  connected = true;
+  private map = new Map<string, HAState>();
+  private changeCbs: ((e: string, n: HAState | undefined) => void)[] = [];
+  private area = new Map<string, string>();
+  private areaList: Area[] = ['Sala', 'Cucina', 'Camera da letto', 'Cameretta', 'Bagno'].map(n => ({ id: n.toLowerCase().replace(/ /g, '_'), name: n }));
+
+  constructor() {
+    const add = (s: HAState, area?: string) => { this.map.set(s.entity_id, s); if (area) this.area.set(s.entity_id, area); };
+    add(st('light.sala', 'on', { friendly_name: 'Luce sala', brightness: 180 }), 'sala');
+    add(st('light.cucina', 'off', { friendly_name: 'Luce cucina' }), 'cucina');
+    add(st('light.camera_da_letto', 'off', { friendly_name: 'Abat-jour camera' }), 'camera_da_letto');
+    add(st('switch.presa_caffe', 'off', { friendly_name: 'Presa macchina caffè', device_class: 'outlet' }), 'cucina');
+    add(st('cover.tapparella_soggiorno', 'open', { friendly_name: 'tapparella_soggiorno', current_position: 100 }), 'sala');
+    for (const [k, n, t, sp, act] of [['sala', 'Sala', 19.5, 21, 'heating'], ['camera_da_letto', 'Camera da Letto', 18.6, 19, 'idle'], ['cameretta', 'Cameretta', 19.2, 20, 'heating'], ['bagno', 'Bagno', 19.3, 21, 'idle']] as const) {
+      add(st(`climate.calorifero_${k}`, 'heat', { friendly_name: `Calorifero ${n}`, current_temperature: t, temperature: sp, hvac_action: act }), k);
+      add(st(`sensor.sensore_${k}_temperature`, String(t), { friendly_name: `Sensore ${n} Temperatura`, device_class: 'temperature', unit_of_measurement: '°C' }), k);
+      add(st(`sensor.sensore_${k}_humidity`, '55.2', { friendly_name: `Sensore ${n} Umidità`, device_class: 'humidity', unit_of_measurement: '%' }), k);
+    }
+    add(st('sensor.raspberry_pi_temperatura_cpu', '53.45', { friendly_name: 'Raspberry Pi Temperatura CPU', device_class: 'temperature', unit_of_measurement: '°C' }));
+    add(st('binary_sensor.porta_ingresso', 'off', { friendly_name: 'Porta ingresso', device_class: 'door' }));
+    add(st('script.buonanotte', 'off', { friendly_name: 'Buonanotte' }));
+    add(st('scene.film', 'unknown', { friendly_name: 'Film' }));
+    add(st('button.nido_pappa_0x54ef4410006a3925_dai_da_mangiare', 'unknown', { friendly_name: 'NIDO Pappa · Magiatoia Dai da mangiare' }));
+    add(st('sensor.nido_pappa_0x54ef4410006a3925_prossimo_pasto', new Date(Date.now() + 3 * 3600_000).toISOString(), { friendly_name: 'Prossimo pasto', device_class: 'timestamp' }));
+    add(st('person.simone', 'home', { friendly_name: 'Simone' }));
+    add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4 }));
+  }
+
+  async start() { /* niente da collegare */ }
+  states() { return [...this.map.values()]; }
+  get(e: string) { return this.map.get(e); }
+  areas() { return this.areaList; }
+  areaOf(e: string) { const a = this.area.get(e); return a ? this.areaList.find(x => x.id === a)?.name ?? null : null; }
+  onChange(cb: (e: string, n: HAState | undefined) => void) { this.changeCbs.push(cb); }
+  onEvent() { /* nessun evento nel demo */ }
+  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {} } }; }
+
+  async callService(domain: string, service: string, data: Record<string, unknown>) {
+    if (domain === 'esphome') return;  // il pannello simulato riceve e basta
+    const e = String(data.entity_id ?? '');
+    const s = this.map.get(e);
+    if (!s) return;
+    const next = { ...s, attributes: { ...s.attributes }, last_changed: ora() };
+    if (service === 'toggle') next.state = s.state === 'on' ? 'off' : 'on';
+    if (service === 'turn_on') next.state = 'on';
+    if (service === 'turn_off') next.state = 'off';
+    this.map.set(e, next);
+    this.changeCbs.forEach(cb => cb(e, next));
+  }
+}

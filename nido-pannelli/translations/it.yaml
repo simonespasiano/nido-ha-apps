@@ -1,0 +1,6 @@
+configuration:
+  pannelli:
+    name: Pannelli
+    description: Nomi dei dispositivi ESPHome da gestire (es. nido-pannello). Vuoto = tutti i pannelli NIDO trovati
+  debug:
+    name: Registro dettagliato
