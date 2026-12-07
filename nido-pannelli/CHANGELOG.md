@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- **Tutta l'interfaccia del pannello è configurabile**: fino a 5 pagine nella barra in basso, più *Sistema* che resta fissa (serve il firmware nido-pannello aggiornato)
+- **Barra in alto**: Wi-Fi e batteria si possono nascondere e si aggiungono fino a 6 indicatori (notifiche, aggiornamenti, aperture, luci accese, persone a casa, batterie scariche, riscaldamento, Raspberry caldo, meteo, entità a scelta)
+- **Notifiche sul pannello**: fumetto rosso con il numero; toccando la campanella si apre l'elenco e un tocco chiude la notifica anche in Home Assistant
+- **Pagine NIDO pronte**: un pulsante ricrea Casa, Clima, Tapparelle, Pappa e Camera con le entità NIDO trovate
+- L'anteprima mostra la barra in basso e gli indicatori con i numeri veri; si possono selezionare toccandoli
+
 ## 0.1.0
 
 - Prima versione

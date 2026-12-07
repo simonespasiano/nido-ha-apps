@@ -1,5 +1,5 @@
 /** Home Assistant simulato per provare l'app sul computer (npm run demo). */
-import type { Area, HAState, Home } from './home.js';
+import type { Area, HAState, Home, Notifica } from './home.js';
 
 const ora = () => new Date().toISOString();
 const st = (entity_id: string, state: string, attributes: Record<string, any>): HAState => ({ entity_id, state, attributes, last_changed: ora() });
@@ -9,6 +9,11 @@ export class DemoHome implements Home {
   connected = true;
   private map = new Map<string, HAState>();
   private changeCbs: ((e: string, n: HAState | undefined) => void)[] = [];
+  private notifCbs: (() => void)[] = [];
+  private notif: Notifica[] = [
+    { id: 'demo1', titolo: 'Nuovo dispositivo trovato', messaggio: 'Home Assistant ha trovato un nuovo dispositivo ESPHome: NIDO Pannello.', creata: new Date().toISOString() },
+    { id: 'demo2', titolo: 'Accesso non riuscito', messaggio: 'Tentativo di accesso da 192.168.1.77 non riuscito.', creata: new Date(Date.now() - 3600_000).toISOString() },
+  ];
   private area = new Map<string, string>();
   private areaList: Area[] = ['Sala', 'Cucina', 'Camera da letto', 'Cameretta', 'Bagno'].map(n => ({ id: n.toLowerCase().replace(/ /g, '_'), name: n }));
 
@@ -32,6 +37,19 @@ export class DemoHome implements Home {
     add(st('sensor.nido_pappa_0x54ef4410006a3925_prossimo_pasto', new Date(Date.now() + 3 * 3600_000).toISOString(), { friendly_name: 'Prossimo pasto', device_class: 'timestamp' }));
     add(st('person.simone', 'home', { friendly_name: 'Simone' }));
     add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4 }));
+    add(st('binary_sensor.finestra_cucina', 'on', { friendly_name: 'Finestra cucina', device_class: 'window' }), 'cucina');
+    add(st('update.nido_clima_update', 'on', { friendly_name: 'NIDO Clima Update', latest_version: '0.8.4' }));
+    add(st('sensor.nido_clima_impianto', 'acceso', { friendly_name: 'Impianto di riscaldamento' }));
+    for (const k of ['soggiorno', 'camera_da_letto', 'cameretta', 'bagno'])
+      add(st(`binary_sensor.nido_clima_${k}_calorifero`, k === 'cameretta' ? 'on' : 'off', { friendly_name: `Calorifero ${k}` }));
+    const P = 'nido_pappa_0x54ef4410006a3925';
+    add(st(`sensor.${P}_ultimo_pasto`, new Date(Date.now() - 4 * 3600_000).toISOString(), { friendly_name: 'NIDO Pappa · Magiatoia Ultimo pasto', device_class: 'timestamp' }));
+    add(st(`sensor.${P}_pasti_oggi`, '2', { friendly_name: 'NIDO Pappa · Magiatoia Pasti oggi' }));
+    add(st(`sensor.${P}_crocchette_rimaste`, '217', { friendly_name: 'NIDO Pappa · Magiatoia Crocchette rimaste' }));
+    add(st(`binary_sensor.${P}_crocchette_in_esaurimento`, 'on', { friendly_name: 'NIDO Pappa · Magiatoia Crocchette in esaurimento', device_class: 'problem' }));
+    add(st(`switch.${P}_programma_pasti`, 'on', { friendly_name: 'NIDO Pappa · Magiatoia Programma pasti' }));
+    add(st('sensor.nido_camera_movimenti_oggi', '0', { friendly_name: 'NIDO Camera Movimenti oggi' }));
+    add(st('button.nido_camera_scatta_foto', 'unknown', { friendly_name: 'NIDO Camera Scatta foto' }));
   }
 
   async start() { /* niente da collegare */ }
@@ -41,10 +59,17 @@ export class DemoHome implements Home {
   areaOf(e: string) { const a = this.area.get(e); return a ? this.areaList.find(x => x.id === a)?.name ?? null : null; }
   onChange(cb: (e: string, n: HAState | undefined) => void) { this.changeCbs.push(cb); }
   onEvent() { /* nessun evento nel demo */ }
-  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {} } }; }
+  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {}, nido_pannello_barra: {}, nido_pannello_notifiche: {} } }; }
+  notifiche() { return this.notif; }
+  onNotifiche(cb: () => void) { this.notifCbs.push(cb); }
 
   async callService(domain: string, service: string, data: Record<string, unknown>) {
     if (domain === 'esphome') return;  // il pannello simulato riceve e basta
+    if (domain === 'persistent_notification' && service === 'dismiss') {
+      this.notif = this.notif.filter(n => n.id !== data.notification_id);
+      this.notifCbs.forEach(cb => cb());
+      return;
+    }
     const e = String(data.entity_id ?? '');
     const s = this.map.get(e);
     if (!s) return;

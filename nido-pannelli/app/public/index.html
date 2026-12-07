@@ -15,7 +15,6 @@
       <div><h1>NIDO Pannelli</h1><p id="subtitle">Caricamento…</p></div>
     </div>
     <div class="head-actions">
-      <label class="sr" for="sel-pannello">Pannello</label>
       <select id="sel-pannello" aria-label="Pannello"></select>
       <span id="stato-pannello" class="plant" hidden></span>
       <button class="btn" id="btn-invia" type="button" title="Manda di nuovo pagine e stati al pannello">Invia di nuovo</button>
@@ -26,20 +25,36 @@
   <main id="main">
     <div id="banner"></div>
     <div class="editor">
-      <section class="card col-pagine" aria-labelledby="t-pagine">
-        <div class="card-head"><h2 id="t-pagine">Pagine</h2><button class="btn small" id="btn-pagina" type="button">+ Pagina</button></div>
-        <ol id="lista-pagine" class="lista-pagine"></ol>
-        <div id="pagina-edit" class="f-sec" hidden>
-          <h3>Pagina selezionata</h3>
-          <label class="campo">Nome <input type="text" id="pg-nome" maxlength="24"></label>
-          <div class="f-row">
-            <button class="btn small" id="pg-icona" type="button"><i class="mdi" id="pg-icona-i"></i> Icona</button>
-            <button class="btn small" id="pg-su" type="button" aria-label="Sposta su"><i class="mdi mdi-arrow-up"></i></button>
-            <button class="btn small" id="pg-giu" type="button" aria-label="Sposta giù"><i class="mdi mdi-arrow-down"></i></button>
-            <button class="btn small danger" id="pg-elimina" type="button">Elimina</button>
+      <div class="col-sx">
+        <section class="card" aria-labelledby="t-pagine">
+          <div class="card-head"><h2 id="t-pagine">Pagine</h2><button class="btn small" id="btn-pagina" type="button">+ Pagina</button></div>
+          <p class="note">Le prime 5 sono le voci della barra in basso; la sesta è sempre Sistema.</p>
+          <ol id="lista-pagine" class="lista"></ol>
+          <div id="pagina-edit" class="f-sec" hidden>
+            <h3>Pagina selezionata</h3>
+            <label class="campo">Nome <input type="text" id="pg-nome" maxlength="14"></label>
+            <div class="f-row">
+              <button class="btn small" id="pg-icona" type="button"><i class="mdi" id="pg-icona-i"></i> Icona</button>
+              <button class="btn small" id="pg-su" type="button" aria-label="Sposta su"><i class="mdi mdi-arrow-up"></i></button>
+              <button class="btn small" id="pg-giu" type="button" aria-label="Sposta giù"><i class="mdi mdi-arrow-down"></i></button>
+              <button class="btn small danger" id="pg-elimina" type="button">Elimina</button>
+            </div>
           </div>
-        </div>
-      </section>
+          <button class="btn small" id="btn-pronte" type="button">Usa le pagine NIDO pronte…</button>
+        </section>
+
+        <section class="card" aria-labelledby="t-barra">
+          <div class="card-head"><h2 id="t-barra">Barra in alto</h2></div>
+          <div class="f-row">
+            <label><input type="checkbox" id="b-wifi"> Wi-Fi</label>
+            <label><input type="checkbox" id="b-batteria"> Batteria e spina</label>
+          </div>
+          <ol id="lista-ind" class="lista"></ol>
+          <label class="campo">Aggiungi un indicatore
+            <select id="ind-preset"></select>
+          </label>
+        </section>
+      </div>
 
       <section class="col-anteprima" aria-label="Anteprima del pannello">
         <div class="device" id="device">
@@ -47,13 +62,14 @@
         </div>
         <div class="sotto-anteprima">
           <button class="btn primary" id="btn-card" type="button">+ Aggiungi card</button>
-          <p class="note">Tocca una card per modificarla. Le card mostrano gli stati veri di Home Assistant.</p>
+          <p class="note">Tocca una card, una voce in basso o un indicatore in alto per modificarli.</p>
         </div>
       </section>
 
       <section class="card col-card" aria-labelledby="t-card">
         <div class="card-head"><h2 id="t-card">Card</h2></div>
         <div id="card-vuota" class="note">Seleziona una card nell'anteprima, oppure aggiungine una nuova.</div>
+
         <div id="card-edit" hidden>
           <div class="f-sec">
             <h3>Entità</h3>
@@ -76,9 +92,7 @@
           </div>
           <div class="f-sec">
             <h3>Aspetto</h3>
-            <div class="f-row">
-              <button class="btn" id="c-icona" type="button"><i class="mdi" id="c-icona-i"></i> Cambia icona</button>
-            </div>
+            <div class="f-row"><button class="btn" id="c-icona" type="button"><i class="mdi" id="c-icona-i"></i> Cambia icona</button></div>
             <div class="colori" id="c-colori" role="group" aria-label="Colore"></div>
             <div class="seg" id="c-largo" role="group" aria-label="Larghezza">
               <button type="button" data-v="0">Mezza riga</button>
@@ -95,6 +109,48 @@
             </div>
           </div>
         </div>
+
+        <div id="ind-edit" hidden>
+          <p class="note" id="i-descr"></p>
+          <div class="f-sec">
+            <label class="campo">Nome (solo nell'editor) <input type="text" id="i-nome" maxlength="30"></label>
+            <label class="campo" id="i-gruppo-l">Cosa contare
+              <select id="i-gruppo">
+                <option value="aperture">Porte e finestre aperte</option>
+                <option value="luci">Luci accese</option>
+                <option value="persone">Persone a casa</option>
+                <option value="batterie">Batterie sotto la soglia</option>
+                <option value="elenco">Entità scelte da me (quelle attive)</option>
+              </select>
+            </label>
+            <div id="i-entita-box" class="f-sec">
+              <h3 id="i-entita-t">Entità</h3>
+              <div id="i-entita" class="chips"></div>
+              <button class="btn small" id="i-entita-add" type="button">Scegli entità…</button>
+            </div>
+            <label class="campo" id="i-quando-l">Quando mostrarlo
+              <select id="i-quando">
+                <option value="sempre">Sempre</option>
+                <option value="attivo">Solo quando è attiva / c'è qualcosa</option>
+                <option value="soglia">Solo sopra una soglia</option>
+              </select>
+            </label>
+            <label class="campo" id="i-soglia-l">Soglia <input type="number" id="i-soglia" step="any"></label>
+            <label class="check" id="i-valore-l"><input type="checkbox" id="i-valore"> <span>Mostra il valore accanto all'icona</span></label>
+          </div>
+          <div class="f-sec">
+            <h3>Aspetto</h3>
+            <div class="f-row"><button class="btn" id="i-icona" type="button"><i class="mdi" id="i-icona-i"></i> Cambia icona</button></div>
+            <div class="colori" id="i-colori" role="group" aria-label="Colore"></div>
+          </div>
+          <div class="f-sec">
+            <div class="f-row">
+              <button class="btn small" id="i-su" type="button" aria-label="Sposta a sinistra"><i class="mdi mdi-arrow-up"></i></button>
+              <button class="btn small" id="i-giu" type="button" aria-label="Sposta a destra"><i class="mdi mdi-arrow-down"></i></button>
+              <button class="btn small danger" id="i-elimina" type="button">Elimina</button>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </main>
@@ -102,7 +158,7 @@
 
   <dialog id="dlg-entita" class="wide">
     <div class="dlg-head">
-      <div><h2>Scegli un'entità</h2><p>Dalle entità di Home Assistant, divise per stanza.</p></div>
+      <div><h2>Scegli un'entità</h2><p id="ent-sotto">Dalle entità di Home Assistant, divise per stanza.</p></div>
       <button class="icon-btn" type="button" data-chiudi aria-label="Chiudi">✕</button>
     </div>
     <div class="dlg-body">

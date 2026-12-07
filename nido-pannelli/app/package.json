@@ -1,6 +1,6 @@
 {
   "name": "nido-pannelli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "App Home Assistant: pagine e card dei pannelli NIDO a muro (ESP32), con editor e anteprima",

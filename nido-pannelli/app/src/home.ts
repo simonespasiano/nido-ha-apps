@@ -17,7 +17,12 @@ export interface Home {
   onChange(cb: (entity: string, now: HAState | undefined) => void): void;
   /** Eventi di Home Assistant di un tipo (es. esphome.nido_pannelli_richiesta). */
   onEvent(type: string, cb: (data: Record<string, any>) => void): void;
+  /** Notifiche persistenti di Home Assistant (quelle della campanella). */
+  notifiche(): Notifica[];
+  onNotifiche(cb: () => void): void;
 }
+
+export interface Notifica { id: string; titolo: string; messaggio: string; creata: string }
 
 export class HAHome implements Home {
   readonly kind = 'ha' as const;
@@ -30,6 +35,9 @@ export class HAHome implements Home {
   private entityArea = new Map<string, string>();
   private changeCbs: ((e: string, n: HAState | undefined) => void)[] = [];
   private eventCbs = new Map<string, ((d: Record<string, any>) => void)[]>();
+  private notifMap = new Map<string, Notifica>();
+  private notifCbs: (() => void)[] = [];
+  private notifSub: number | null = null;
   private readonly wsUrl: string;
   private readonly token: string;
 
@@ -65,6 +73,10 @@ export class HAHome implements Home {
             for (const t of ['area_registry_updated', 'entity_registry_updated', 'device_registry_updated'])
               await this.call({ type: 'subscribe_events', event_type: t }).catch(() => undefined);
             await this.loadRegistries();
+            // notifiche persistenti: arrivano come eventi legati a questa sottoscrizione
+            this.notifMap.clear();
+            this.notifSub = this.nextId;
+            await this.call({ type: 'persistent_notification/subscribe' }).catch(() => { this.notifSub = null; });
             this.connected = true;
             this.log('Collegato a Home Assistant');
             resolve();
@@ -72,6 +84,8 @@ export class HAHome implements Home {
         } else if (msg.type === 'result') {
           const p = this.pending.get(msg.id);
           if (p) { this.pending.delete(msg.id); msg.success ? p.resolve(msg.result) : p.reject(new Error(msg.error?.message ?? 'errore')); }
+        } else if (msg.type === 'event' && this.notifSub !== null && msg.id === this.notifSub) {
+          this.onNotificheEvento(msg.event ?? {});
         } else if (msg.type === 'event') {
           const et: string | undefined = msg.event?.event_type;
           if (et === 'state_changed') {
@@ -134,6 +148,18 @@ export class HAHome implements Home {
     if (this.connected) this.call({ type: 'subscribe_events', event_type: type }).catch(() => undefined);
   }
   async services() { return (await this.call({ type: 'get_services' })) as Record<string, Record<string, unknown>>; }
+
+  private onNotificheEvento(ev: { type?: string; notifications?: Record<string, any> }) {
+    const elenco = ev.notifications ?? {};
+    if (ev.type === 'current') this.notifMap.clear();
+    for (const [id, n] of Object.entries(elenco)) {
+      if (ev.type === 'removed') this.notifMap.delete(id);
+      else this.notifMap.set(id, { id, titolo: String(n?.title ?? ''), messaggio: String(n?.message ?? ''), creata: String(n?.created_at ?? '') });
+    }
+    this.notifCbs.forEach(cb => cb());
+  }
+  notifiche() { return [...this.notifMap.values()].sort((a, b) => b.creata.localeCompare(a.creata)); }
+  onNotifiche(cb: () => void) { this.notifCbs.push(cb); }
   async callService(domain: string, service: string, data: Record<string, unknown>) {
     await this.call({ type: 'call_service', domain, service, service_data: data });
   }

@@ -4,9 +4,13 @@ import type { Store } from './db.js';
 import type { Options } from './config.js';
 import { ICONE } from './icone.js';
 import { COLORI, vista, type CardCfg, type TipoCard } from './formato.js';
+import { barraVuota, calcolaBarra, sanitizzaBarra, testoSemplice, type BarraCfg } from './barra.js';
 
 export interface PaginaCfg { id: string; nome: string; icona: string; card: CardCfg[] }
-export interface PannelloCfg { pagine: PaginaCfg[] }
+export interface PannelloCfg { pagine: PaginaCfg[]; barra: BarraCfg }
+
+/** Pagine nella barra in basso del pannello (la sesta voce è Sistema). */
+export const MAX_PAGINE = 5;
 
 export interface PannelloInfo {
   slug: string;          // es. "nido_pannello" (servizi esphome.<slug>_dashboard / _stato)
@@ -20,7 +24,7 @@ export interface PannelloInfo {
 /** Valore numerico "assente" per il pannello (il firmware lo legge come NaN). */
 const NESSUN_NUMERO = -9999;
 const TIPI: TipoCard[] = ['interruttore', 'pulsante', 'sensore', 'tapparella', 'clima'];
-const vuoto = (): PannelloCfg => ({ pagine: [] });
+const vuoto = (): PannelloCfg => ({ pagine: [], barra: barraVuota() });
 
 const idCasuale = () => Math.random().toString(36).slice(2, 10);
 const testo = (v: unknown, max: number, def = '') => String(v ?? def).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) || def;
@@ -28,7 +32,7 @@ const testo = (v: unknown, max: number, def = '') => String(v ?? def).replace(/[
 /** Controlla e ripulisce una configurazione arrivata dall'editor. */
 export function sanitizza(raw: any): PannelloCfg {
   const pagine: PaginaCfg[] = [];
-  for (const p of Array.isArray(raw?.pagine) ? raw.pagine.slice(0, 12) : []) {
+  for (const p of Array.isArray(raw?.pagine) ? raw.pagine.slice(0, MAX_PAGINE) : []) {
     const card: CardCfg[] = [];
     for (const c of Array.isArray(p?.card) ? p.card.slice(0, 40) : []) {
       const entita = testo(c?.entita, 120);
@@ -45,13 +49,14 @@ export function sanitizza(raw: any): PannelloCfg {
     }
     pagine.push({ id: testo(p?.id, 20) || idCasuale(), nome: testo(p?.nome, 24, 'Pagina'), icona: ICONE[p?.icona] ? String(p.icona) : 'view-dashboard', card });
   }
-  return { pagine };
+  return { pagine, barra: sanitizzaBarra(raw?.barra ?? {}) };
 }
 
 /** La configurazione come la legge il firmware: icone in codice, chiavi brevi. */
 export function perIlPannello(cfg: PannelloCfg): string {
   return JSON.stringify({
-    v: 1,
+    v: 2,
+    barra: { wifi: cfg.barra.wifi, batteria: cfg.barra.batteria },
     pagine: cfg.pagine.map(p => ({
       nome: p.nome, icona: ICONE[p.icona] ?? ICONE['view-dashboard'],
       card: p.card.map(c => {
@@ -71,6 +76,9 @@ export class Pannelli {
   private timers = new Map<string, NodeJS.Timeout>();
   private inCoda = new Map<string, Set<string>>();
   private invii = new Map<string, Promise<void>>();
+  private barraInviata = new Map<string, string>();
+  private notificheInviate = new Map<string, string>();
+  private timerBarra?: NodeJS.Timeout;
 
   constructor(private home: Home, private store: Store, private opts: Options, private log: (m: string) => void) {
     for (const k of store.keys('pannello:')) {
@@ -132,6 +140,10 @@ export class Pannelli {
     try {
       await this.home.callService('esphome', `${slug}_dashboard`, { config: perIlPannello(this.config(slug)) });
       for (const e of this.entitaDi(slug)) await this.inviaStato(slug, e);
+      this.barraInviata.delete(slug);
+      this.notificheInviate.delete(slug);
+      await this.inviaBarra(slug);
+      await this.inviaNotifiche(slug);
       info.ultimoInvio = Date.now();
       info.errore = null;
       this.log(`${info.nome}: pagine inviate (${motivo})`);
@@ -149,8 +161,52 @@ export class Pannelli {
     });
   }
 
+  /** La barra in alto calcolata adesso (anche per l'anteprima dell'editor). */
+  barraOra(barra: BarraCfg) { return calcolaBarra(this.home, barra); }
+
+  /** Manda gli indicatori solo se sono cambiati. */
+  private async inviaBarra(slug: string) {
+    const json = JSON.stringify(calcolaBarra(this.home, this.config(slug).barra));
+    if (this.barraInviata.get(slug) === json) return;
+    await this.home.callService('esphome', `${slug}_barra`, { indicatori: json });
+    this.barraInviata.set(slug, json);
+  }
+
+  /** Elenco delle notifiche per il pannello (le ultime 10, testo semplice). */
+  private async inviaNotifiche(slug: string) {
+    const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); };
+    const json = JSON.stringify(this.home.notifiche().slice(0, 10).map(n => ({
+      id: n.id, t: testoSemplice(n.titolo || 'Notifica', 60), m: testoSemplice(n.messaggio, 140), o: fmt(n.creata),
+    })));
+    if (this.notificheInviate.get(slug) === json) return;
+    await this.home.callService('esphome', `${slug}_notifiche`, { elenco: json });
+    this.notificheInviate.set(slug, json);
+  }
+
+  /** Ricalcola barra e notifiche di tutti i pannelli (raggruppando i cambi ravvicinati). */
+  aggiornaBarre() {
+    if (this.timerBarra) return;
+    this.timerBarra = setTimeout(async () => {
+      this.timerBarra = undefined;
+      for (const slug of this.cfg.keys()) {
+        if (!this.info.get(slug)?.trovato) continue;
+        try { await this.inviaBarra(slug); await this.inviaNotifiche(slug); }
+        catch (err) { const i = this.info.get(slug); if (i) i.errore = err instanceof Error ? err.message : String(err); }
+      }
+    }, 800);
+  }
+
+  /** Comando arrivato dal pannello (es. chiudere una notifica). */
+  async comando(dati: Record<string, any>) {
+    if (dati.comando === 'chiudi_notifica' && dati.id) {
+      await this.home.callService('persistent_notification', 'dismiss', { notification_id: String(dati.id) });
+      this.log(`Notifica chiusa dal pannello ${String(dati.pannello ?? '')}`);
+    }
+  }
+
   /** Un'entità è cambiata: aggiorna i pannelli che la mostrano (raggruppando i cambi ravvicinati). */
   cambiata(entita: string) {
+    this.aggiornaBarre();
     for (const slug of this.cfg.keys()) {
       if (!this.info.get(slug)?.trovato || !this.entitaDi(slug).has(entita)) continue;
       const coda = this.inCoda.get(slug) ?? new Set<string>();

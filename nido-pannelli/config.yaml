@@ -1,5 +1,5 @@
 name: NIDO Pannelli
-version: "0.1.0"
+version: "0.2.0"
 slug: nido_pannelli
 description: Le pagine dei pannelli NIDO a muro (ESP32) - card per luci, prese, clima, tapparelle, sensori e scene, con editor e anteprima
 url: https://github.com/simonespasiano/nido-ha-apps

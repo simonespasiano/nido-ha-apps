@@ -7,16 +7,18 @@ Crea le pagine dei pannelli NIDO a muro (Waveshare ESP32-S3-Touch-LCD-4B con il 
 
 1. Installa l'app, avviala e attiva *Mostra nella barra laterale*.
 2. Sul pannello serve il firmware con le **pagine configurabili**: espone in Home Assistant le azioni
-   `esphome.<pannello>_dashboard` e `esphome.<pannello>_stato`. L'app trova da sola ogni pannello che le ha.
+   `esphome.<pannello>_dashboard`, `_stato`, `_barra` e `_notifiche`. L'app trova da sola ogni pannello che le ha.
 3. Nelle opzioni dell'integrazione ESPHome del pannello attiva
    **"Consenti al dispositivo di eseguire azioni di Home Assistant"**: senza, il pannello mostra le card ma i tocchi non arrivano.
 
 ## Come si usa
 
-- **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine. Sul pannello compaiono come schede in alto nella sezione *Pagine*.
+- **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine (al massimo 5). Sul pannello sono le voci della barra in basso; la sesta voce è sempre *Sistema*, la pagina fissa del pannello.
+- **Pagine NIDO pronte**: *Usa le pagine NIDO pronte* crea Casa, Clima, Tapparelle, Pappa e Camera con le entità NIDO trovate, più una barra in alto già impostata. Poi le modifichi come vuoi.
+- **Barra in alto**: scegli se mostrare Wi-Fi e batteria e aggiungi fino a 6 indicatori (vedi sotto).
 - **Card**: *+ Aggiungi card* apre l'elenco delle entità di Home Assistant, diviso per stanza. Tipo, azione, icona e colore vengono proposti in base all'entità e si possono cambiare.
-- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Tocca una card per modificarla.
-- **Salva e invia** manda le pagine al pannello. Il pannello si aggiorna in pochi secondi.
+- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Tocca una card, una voce in basso o un indicatore in alto per modificarli.
+- **Salva e invia** manda pagine e barra al pannello. Il pannello si aggiorna in pochi secondi.
 
 ## Tipi di card
 
@@ -28,11 +30,29 @@ Crea le pagine dei pannelli NIDO a muro (Waveshare ESP32-S3-Touch-LCD-4B con il 
 | Tapparella | Aperta, chiusa o percentuale | Tasti su, stop, giù |
 | Clima | Temperatura attuale e impostata | Tasti − e + (passo 0,1°, 0,5° o 1°) |
 
+## Indicatori della barra in alto
+
+| Indicatore | Quando compare |
+|---|---|
+| Notifiche | Campanella con un fumetto rosso e il numero delle notifiche di Home Assistant. Sul pannello, toccandola si apre l'elenco; un tocco su una notifica la chiude anche in Home Assistant |
+| Aggiornamenti | Quando ci sono aggiornamenti di app, integrazioni o sistema, con il numero |
+| Aperture | Porte e finestre aperte, con il numero |
+| Luci accese | Il numero di luci accese |
+| Persone a casa | Il numero di persone a casa |
+| Batterie scariche | Sensori con batteria sotto la soglia scelta (20% di partenza) |
+| Riscaldamento | Il numero di caloriferi accesi (o di altre entità che scegli tu) |
+| Raspberry caldo | La temperatura del Raspberry, solo sopra la soglia (70° di partenza) |
+| Meteo / Entità | Un'entità qualsiasi: sempre, solo quando è attiva o solo sopra una soglia, con o senza valore |
+
+Gli indicatori a conteggio spariscono quando il numero è zero. Il pannello si aggiorna da solo quando cambiano.
+
 ## Come funziona
 
 - L'app tiene la configurazione e la manda al pannello con l'azione `dashboard` (JSON).
 - Per ogni entità usata calcola il testo da mostrare in italiano ("Accesa", "19,5°", "Aperta al 40%") e lo manda con l'azione `stato`. Quando un'entità cambia, il pannello si aggiorna da solo.
-- Quando il pannello si riaccende o si ricollega, manda l'evento `esphome.nido_pannelli_richiesta` e l'app rimanda pagine e stati.
+- La barra in alto e le notifiche arrivano con le azioni `barra` e `notifiche`, solo quando cambiano.
+- Quando il pannello si riaccende o si ricollega, manda l'evento `esphome.nido_pannelli_richiesta` e l'app rimanda tutto.
+- Se il pannello perde Home Assistant, in alto compare l'icona di Home Assistant in rosso.
 - I tocchi sul pannello vanno direttamente a Home Assistant: le card funzionano anche se l'app è ferma, ma senza app gli stati non si aggiornano.
 
 ## Icone

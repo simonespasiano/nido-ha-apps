@@ -1,4 +1,4 @@
-/* NIDO Pannelli: editor delle pagine dei pannelli a muro */
+/* NIDO Pannelli: editor dell'interfaccia dei pannelli a muro (pagine + barra in alto) */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = p => fetch(p, { cache: 'no-store' }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; });
@@ -20,18 +20,29 @@ const PAROLE = {
   speaker: 'altoparlante cassa', music: 'musica', 'volume-high': 'volume', sofa: 'divano salotto', leaf: 'foglia eco', palette: 'scena', play: 'avvia',
   'script-text': 'script automazione', cog: 'impostazioni', monitor: 'schermo', tablet: 'pannello', 'weather-night': 'notte', 'white-balance-sunny': 'sole giorno',
   'weather-partly-cloudy': 'meteo nuvole', 'view-dashboard': 'pagina', 'view-grid': 'griglia', 'toggle-switch': 'interruttore', account: 'persona',
-  'air-conditioner': 'condizionatore', bed: 'letto camera', bell: 'campanello', blinds: 'veneziana', 'ceiling-light': 'plafoniera', coffee: 'caffè',
-  curtains: 'tende', dishwasher: 'lavastoviglie', flower: 'fiore giardino', garage: 'garage', car: 'auto', 'desk-lamp': 'lampada scrivania',
-  'floor-lamp': 'piantana', fridge: 'frigorifero', bathtub: 'bagno vasca', dog: 'cane',
+  'account-group': 'persone famiglia', 'air-conditioner': 'condizionatore', bed: 'letto camera', bell: 'campanello notifiche', 'bell-ring': 'notifiche',
+  blinds: 'veneziana', 'ceiling-light': 'plafoniera', coffee: 'caffè', curtains: 'tende', dishwasher: 'lavastoviglie', flower: 'fiore giardino',
+  garage: 'garage', car: 'auto', 'desk-lamp': 'lampada scrivania', 'floor-lamp': 'piantana', fridge: 'frigorifero', bathtub: 'bagno vasca', dog: 'cane',
+  'arrow-up-bold-circle': 'aggiornamenti', 'raspberry-pi': 'raspberry', 'thermometer-alert': 'temperatura alta caldo', 'battery-alert': 'batteria scarica',
+  'home-assistant': 'home assistant', 'chip': 'processore cpu', 'memory': 'memoria ram', 'harddisk': 'disco',
 };
 const TIPI_AZIONE = { interruttore: true, pulsante: true };
-const DOMINI_NOME = { light: 'Luci', switch: 'Interruttori', input_boolean: 'Aiutanti', cover: 'Tapparelle', climate: 'Clima', sensor: 'Sensori', binary_sensor: 'Sensori sì/no', script: 'Script', scene: 'Scene', button: 'Pulsanti', fan: 'Ventilatori', lock: 'Serrature', media_player: 'Media', person: 'Persone', weather: 'Meteo' };
+const DOMINI_NOME = { light: 'Luci', switch: 'Interruttori', input_boolean: 'Aiutanti', cover: 'Tapparelle', climate: 'Clima', sensor: 'Sensori', binary_sensor: 'Sensori sì/no', script: 'Script', scene: 'Scene', button: 'Pulsanti', fan: 'Ventilatori', lock: 'Serrature', media_player: 'Media', person: 'Persone', weather: 'Meteo', update: 'Aggiornamenti' };
+const DESCR_IND = {
+  notifiche: 'Campanella con il numero delle notifiche di Home Assistant. Sul pannello, toccandola si apre l\'elenco; un tocco su una notifica la chiude.',
+  aggiornamenti: 'Compare quando app o integrazioni hanno un aggiornamento, con il numero.',
+  conteggio: 'Compare con il numero quando c\'è qualcosa da contare; sparisce quando è zero.',
+  entita: 'Un\'entità qualsiasi: sempre visibile, solo quando è attiva, oppure solo sopra una soglia.',
+};
+const NOMI_GRUPPO = { luci: 'luci accese', aperture: 'aperte', persone: 'a casa', batterie: 'scariche', elenco: 'scelte' };
+const NOMI_QUANDO = { sempre: 'sempre', attivo: 'se attiva', soglia: 'sopra soglia' };
 
-const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, card: null, ent: [], stati: {}, entTarget: null, icoTarget: null, dominio: null };
+const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, barraPrev: [] };
 
 const pannello = () => S.ov?.pannelli.find(p => p.slug === S.slug);
 const paginaCorrente = () => S.cfg?.pagine[S.pagina] ?? null;
-const cardCorrente = () => paginaCorrente()?.card.find(c => c.id === S.card) ?? null;
+const cardCorrente = () => S.sel?.tipo === 'card' ? paginaCorrente()?.card.find(c => c.id === S.sel.id) ?? null : null;
+const indCorrente = () => S.sel?.tipo === 'ind' ? S.cfg.barra.indicatori.find(i => i.id === S.sel.id) ?? null : null;
 const sporca = () => JSON.stringify(S.cfg) !== S.salvata;
 
 async function carica() {
@@ -44,6 +55,8 @@ async function carica() {
   sel.innerHTML = S.ov.pannelli.map(p => `<option value="${esc(p.slug)}">${esc(p.nome)}${p.trovato ? '' : ' (non trovato)'}</option>`).join('');
   if (!S.slug || !pannello()) S.slug = S.ov.pannelli[0]?.slug ?? null;
   sel.value = S.slug ?? '';
+  $('#ind-preset').innerHTML = '<option value="">+ Aggiungi un indicatore…</option>'
+    + S.ov.preset.map((p, i) => `<option value="${i}">${esc(p.nome)} — ${esc(p.descrizione)}</option>`).join('');
   apriPannello();
   setInterval(aggiornaStati, 4000);
   setInterval(aggiornaStatoPannello, 10000);
@@ -51,27 +64,39 @@ async function carica() {
 
 function apriPannello() {
   const p = pannello();
-  S.cfg = p ? structuredClone(p.config) : { pagine: [] };
+  S.cfg = p ? structuredClone(p.config) : { pagine: [], barra: { wifi: true, batteria: true, indicatori: [] } };
   S.salvata = JSON.stringify(S.cfg);
-  S.pagina = 0; S.card = null;
-  render();
+  S.pagina = 0; S.sel = null; S.barraPrev = [];
+  render(); anteprimaBarra();
 }
 
 async function aggiornaStati() {
   const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.map(c => c.entita)))];
-  if (!ent.length) return;
-  try { Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`)); renderAnteprima(); } catch { /* riprova al giro dopo */ }
+  try {
+    if (ent.length) Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`));
+    S.barraPrev = (await post('api/anteprima-barra', S.cfg.barra)).indicatori;
+    renderAnteprima();
+  } catch { /* riprova al giro dopo */ }
+}
+
+/** Chiede al server come apparirebbe adesso la barra (con i numeri veri). */
+let tBarra;
+function anteprimaBarra() {
+  clearTimeout(tBarra);
+  tBarra = setTimeout(async () => {
+    try { S.barraPrev = (await post('api/anteprima-barra', S.cfg.barra)).indicatori; renderAnteprima(); } catch { /* ignora */ }
+  }, 250);
 }
 
 async function aggiornaStatoPannello() {
   try { const ov = await api('api/overview'); S.ov.pannelli = ov.pannelli; S.ov.ha = ov.ha; renderTesta(); } catch { /* ignora */ }
 }
 
-function render() { renderTesta(); renderPagine(); renderAnteprima(); renderCard(); }
+function render() { renderTesta(); renderPagine(); renderBarra(); renderAnteprima(); renderEditor(); }
 
 function renderTesta() {
   const o = S.ov, p = pannello();
-  $('#subtitle').textContent = `Le pagine dei pannelli a muro${o.demo ? ' · demo simulata' : ''}`;
+  $('#subtitle').textContent = `L'interfaccia dei pannelli a muro${o.demo ? ' · demo simulata' : ''}`;
   const pill = $('#stato-pannello');
   if (p) {
     pill.hidden = false;
@@ -83,11 +108,13 @@ function renderTesta() {
   $('#btn-salva').disabled = !p || !sporca();
   $('#btn-invia').disabled = !p || !p.trovato;
   const ban = [];
-  if (!o.pannelli.length) ban.push('<div class="banner"><b>Nessun pannello trovato</b>Installa sul pannello il firmware con le pagine configurabili (azioni <code>dashboard</code> e <code>stato</code>), poi premi "Cerca di nuovo".<br><button class="btn small" id="btn-scopri" type="button">Cerca di nuovo</button></div>');
-  else if (p && !p.trovato) ban.push(`<div class="banner"><b>${esc(p.nome)} non risponde</b>Home Assistant non vede i servizi del pannello: controlla che sia acceso e collegato.</div>`);
+  if (!o.pannelli.length) ban.push('<div class="banner"><b>Nessun pannello trovato</b>Installa sul pannello il firmware NIDO con l\'interfaccia configurabile, poi premi "Cerca di nuovo".<br><button class="btn small" id="btn-scopri" type="button">Cerca di nuovo</button></div>');
+  else if (p && !p.trovato) ban.push(`<div class="banner"><b>${esc(p.nome)} non risponde</b>Home Assistant non vede i servizi del pannello: controlla che sia acceso, collegato e con il firmware aggiornato.</div>`);
   if (p?.errore) ban.push(`<div class="banner bad"><b>Ultimo invio non riuscito</b>${esc(p.errore)}</div>`);
   $('#banner').innerHTML = ban.join('');
-  $('#btn-scopri')?.addEventListener('click', async () => { try { S.ov.pannelli = (await post('api/scopri')).pannelli; if (!S.slug) S.slug = S.ov.pannelli[0]?.slug ?? null; apriPannello(); } catch (e) { toast(e.message, true); } });
+  $('#btn-scopri')?.addEventListener('click', async () => {
+    try { S.ov.pannelli = (await post('api/scopri')).pannelli; if (!S.slug) S.slug = S.ov.pannelli[0]?.slug ?? null; apriPannello(); } catch (e) { toast(e.message, true); }
+  });
   $('#footer').textContent = `NIDO Pannelli ${o.version} · ${o.ha.connected ? 'collegata a Home Assistant' : 'Home Assistant non raggiungibile'}`;
 }
 
@@ -95,21 +122,37 @@ function renderPagine() {
   const pg = S.cfg.pagine;
   $('#lista-pagine').innerHTML = pg.length ? pg.map((p, i) => `<li><button type="button" data-i="${i}" aria-current="${i === S.pagina}">
     <i class="mdi mdi-${esc(p.icona)}"></i>${esc(p.nome)}<small>${p.card.length}</small></button></li>`).join('')
-    : '<li class="note">Nessuna pagina: creane una con "+ Pagina".</li>';
+    : '<li class="note">Nessuna pagina: creane una con "+ Pagina" o usa le pagine NIDO pronte.</li>';
   const p = paginaCorrente();
   $('#pagina-edit').hidden = !p;
   if (p) {
-    $('#pg-nome').value = p.nome;
+    if (document.activeElement !== $('#pg-nome')) $('#pg-nome').value = p.nome;
     $('#pg-icona-i').className = `mdi mdi-${p.icona}`;
     $('#pg-su').disabled = S.pagina === 0;
     $('#pg-giu').disabled = S.pagina === pg.length - 1;
   }
+  const piena = pg.length >= S.ov.maxPagine;
+  $('#btn-pagina').disabled = piena;
+  $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: è lo spazio della barra in basso` : '';
   $('#btn-card').disabled = !p;
+}
+
+function renderBarra() {
+  const b = S.cfg.barra;
+  $('#b-wifi').checked = b.wifi;
+  $('#b-batteria').checked = b.batteria;
+  $('#lista-ind').innerHTML = b.indicatori.map(i => {
+    const nota = i.tipo === 'conteggio' ? NOMI_GRUPPO[i.gruppo] : i.tipo === 'entita' ? NOMI_QUANDO[i.quando] : '';
+    return `<li><button type="button" data-id="${esc(i.id)}" aria-current="${S.sel?.id === i.id}">
+      <i class="mdi mdi-${esc(i.icona)}" style="color:#${i.colore === 'F2F3F5' ? '777' : i.colore}"></i>${esc(i.nome)}<small>${esc(nota)}</small></button></li>`;
+  }).join('') || '<li class="note">Nessun indicatore.</li>';
+  $('#ind-preset').disabled = b.indicatori.length >= 6;
+  $('#ind-preset').title = b.indicatori.length >= 6 ? 'Al massimo 6 indicatori' : '';
 }
 
 /** Posizioni delle card come nel firmware: 2 colonne da 216, righe da 120. */
 function layout(cards) {
-  let col = 0, y = 4;
+  let col = 0, y = 8;
   return cards.map(c => {
     if (c.largo && col === 1) { col = 0; y += 120; }
     const pos = { x: 16 + col * 232, y, w: c.largo ? 448 : 216 };
@@ -120,15 +163,18 @@ function layout(cards) {
 
 function renderAnteprima() {
   const sc = $('#schermo');
-  const pg = S.cfg.pagine, p = paginaCorrente();
-  const head = `<div class="p-head"><span>${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span><span>Le mie pagine</span>
-    <span class="st"><i class="mdi mdi-power-plug"></i><i class="mdi mdi-wifi-strength-4"></i></span></div>`;
-  const chips = `<div class="p-chips">${pg.map((x, i) => `<button type="button" class="p-chip${i === S.pagina ? ' on' : ''}" data-i="${i}"><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
-  let griglia = '';
-  if (!p) griglia = `<div class="p-vuoto">Le tue pagine si creano dall'app NIDO Pannelli in Home Assistant</div>`;
+  const pg = S.cfg.pagine, p = paginaCorrente(), b = S.cfg.barra;
+  const ind = S.barraPrev.map(x => `<span class="p-ind${x.n ? ' badge' : ''}${S.sel?.id === x.id ? ' sel' : ''}" data-ind="${esc(x.id)}" style="color:#${x.c}" title="Indicatore">`
+    + `<i class="mdi mdi-${esc(x.icona)}"></i>${x.t ? `<small>${esc(x.t)}</small>` : ''}${x.n ? `<b>${esc(x.n)}</b>` : ''}</span>`).join('');
+  const head = `<div class="p-head"><span>${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
+    <span class="tit">${esc(p?.nome ?? 'NIDO')}</span>
+    <span class="st">${ind}${b.batteria ? '<i class="mdi mdi-power-plug"></i>' : ''}${b.wifi ? '<i class="mdi mdi-wifi-strength-4"></i>' : ''}</span></div>`;
+  let griglia;
+  if (!pg.length) griglia = `<div class="p-vuoto">Crea le tue pagine con l'app NIDO Pannelli in Home Assistant</div>`;
+  else if (!p.card.length) griglia = `<div class="p-vuoto">Pagina vuota: aggiungi le card</div>`;
   else {
     const pos = layout(p.card);
-    const alt = pos.length ? Math.max(...pos.map(q => q.y)) + 122 : 0;
+    const alt = Math.max(...pos.map(q => q.y)) + 122;
     griglia = `<div class="p-griglia"><div class="p-griglia-in" style="height:${alt}px">${p.card.map((c, i) => {
       const v = S.stati[c.entita] ?? { testo: '--', sotto: '', attivo: false };
       const q = pos[i];
@@ -140,17 +186,20 @@ function renderAnteprima() {
       } else if (c.tipo === 'clima') {
         extra = `<span class="bt" style="left:${q.w - 14 - 82}px;width:38px"><i class="mdi mdi-minus"></i></span><span class="bt" style="left:${q.w - 52}px;width:38px"><i class="mdi mdi-plus"></i></span>`;
       }
-      return `<button type="button" class="p-card ${c.tipo}${v.attivo && ['interruttore', 'tapparella'].includes(c.tipo) ? ' attiva' : ''}${c.id === S.card ? ' sel' : ''}"
+      return `<button type="button" class="p-card ${c.tipo}${v.attivo && ['interruttore', 'tapparella'].includes(c.tipo) ? ' attiva' : ''}${S.sel?.id === c.id ? ' sel' : ''}"
         data-id="${esc(c.id)}" style="left:${q.x}px;top:${q.y}px;width:${q.w}px">
         <i class="mdi mdi-${esc(c.icona)} ic" style="color:#${colorata ? c.colore : 'A3A9B5'}"></i>
         <span class="nm">${esc(c.nome)}</span><span class="tx">${esc(v.testo)}</span>
         ${c.tipo !== 'tapparella' ? `<span class="so">${esc(v.sotto)}</span>` : ''}${extra}</button>`;
     }).join('')}</div></div>`;
   }
-  const nav = `<div class="p-nav">${[['home', 'Casa'], ['thermometer', 'Clima'], ['window-shutter', 'Tapparelle'], ['cat', 'Pappa'], ['view-dashboard', 'Pagine'], ['cog', 'Sistema']]
-    .map(([ic, n]) => `<span class="${n === 'Pagine' ? 'on' : ''}"><i class="mdi mdi-${ic}"></i>${n}</span>`).join('')}</div>`;
+  // barra in basso: le pagine (max 5, 80px l'una) e poi Sistema, fisso
+  const voci = pg.slice(0, S.ov.maxPagine).map((x, i) => `<span data-i="${i}" class="${i === S.pagina ? 'on' : ''}"><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</span>`);
+  while (voci.length < S.ov.maxPagine) voci.push('<span class="vuota"></span>');
+  voci.push('<span title="Pagina fissa del pannello"><i class="mdi mdi-cog"></i>Sistema</span>');
+  const nav = `<div class="p-nav">${voci.join('')}</div>`;
   const scroll = $('.p-griglia', sc)?.scrollTop ?? 0;
-  sc.innerHTML = head + chips + griglia + nav;
+  sc.innerHTML = head + griglia + nav;
   const g = $('.p-griglia', sc); if (g) g.scrollTop = scroll;
   ridimensiona();
 }
@@ -161,24 +210,31 @@ function ridimensiona() {
   dev.style.setProperty('--s', String(Math.min(1, Math.max(0.55, disp / 480))));
 }
 
-function renderCard() {
-  const c = cardCorrente();
-  $('#card-vuota').hidden = !!c;
+function renderEditor() {
+  const c = cardCorrente(), ind = indCorrente();
+  $('#t-card').textContent = ind ? 'Indicatore' : 'Card';
+  $('#card-vuota').hidden = !!(c || ind);
   $('#card-edit').hidden = !c;
-  if (!c) return;
+  $('#ind-edit').hidden = !ind;
+  if (c) renderCard(c);
+  if (ind) renderInd(ind);
+}
+
+const swatch = att => [...new Set([...S.ov.colori, 'F2F3F5'])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
+
+function renderCard(c) {
   const e = S.ent.find(x => x.entita === c.entita);
   $('#c-entita').innerHTML = `<b>${esc(e?.nome ?? c.entita)}</b><small>${esc(c.entita)}${e?.area ? ' · ' + esc(e.area) : ''} — cambia</small>`;
-  $('#c-nome').value = c.nome;
+  if (document.activeElement !== $('#c-nome')) $('#c-nome').value = c.nome;
   document.querySelectorAll('#c-tipo button').forEach(b => b.classList.toggle('on', b.dataset.v === c.tipo));
-  const azioni = e?.azioni ?? [];
-  const opz = [...new Set([...(c.azione ? [c.azione] : []), ...azioni])];
+  const opz = [...new Set([...(c.azione ? [c.azione] : []), ...(e?.azioni ?? [])])];
   $('#c-azione').innerHTML = opz.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('') || '<option value="">Nessuna azione per questa entità</option>';
   $('#c-azione').value = c.azione;
   $('#c-azione-l').hidden = !TIPI_AZIONE[c.tipo];
   $('#c-passo-l').hidden = c.tipo !== 'clima';
   $('#c-passo').value = String(c.passo);
   $('#c-icona-i').className = `mdi mdi-${c.icona}`;
-  $('#c-colori').innerHTML = S.ov.colori.map(k => `<button type="button" data-c="${k}" class="${k === c.colore ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
+  $('#c-colori').innerHTML = swatch(c.colore);
   document.querySelectorAll('#c-largo button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!c.largo));
   const p = paginaCorrente(), i = p.card.indexOf(c);
   $('#c-su').disabled = i === 0;
@@ -186,17 +242,48 @@ function renderCard() {
   $('#c-prova').disabled = !c.azione || !TIPI_AZIONE[c.tipo];
 }
 
-function modifica(fn) { fn(); render(); }
+function renderInd(ind) {
+  $('#i-descr').textContent = DESCR_IND[ind.tipo] ?? '';
+  if (document.activeElement !== $('#i-nome')) $('#i-nome').value = ind.nome;
+  $('#i-gruppo-l').hidden = ind.tipo !== 'conteggio';
+  $('#i-gruppo').value = ind.gruppo;
+  const conEntita = ind.tipo === 'entita' || (ind.tipo === 'conteggio' && ind.gruppo === 'elenco');
+  $('#i-entita-box').hidden = !conEntita;
+  $('#i-entita-t').textContent = ind.tipo === 'entita' ? 'Entità' : 'Entità da contare';
+  $('#i-entita-add').textContent = ind.tipo === 'entita' ? (ind.entita ? 'Cambia' : 'Scegli') : '+ Aggiungi';
+  const lista = ind.entita.split(',').filter(Boolean);
+  $('#i-entita').innerHTML = lista.map(e => `<span class="chip">${esc(S.ent.find(x => x.entita === e)?.nome ?? e)}`
+    + `<button type="button" data-rm="${esc(e)}" aria-label="Togli ${esc(e)}">✕</button></span>`).join('') || '<span class="note">Nessuna entità scelta</span>';
+  $('#i-quando-l').hidden = ind.tipo !== 'entita';
+  $('#i-quando').value = ind.quando;
+  $('#i-soglia-l').hidden = !((ind.tipo === 'entita' && ind.quando === 'soglia') || (ind.tipo === 'conteggio' && ind.gruppo === 'batterie'));
+  if (document.activeElement !== $('#i-soglia')) $('#i-soglia').value = String(ind.soglia);
+  $('#i-valore-l').hidden = ind.tipo !== 'entita';
+  $('#i-valore').checked = ind.valore;
+  $('#i-icona-i').className = `mdi mdi-${ind.icona}`;
+  $('#i-colori').innerHTML = swatch(ind.colore);
+  const a = S.cfg.barra.indicatori, i = a.indexOf(ind);
+  $('#i-su').disabled = i === 0;
+  $('#i-giu').disabled = i === a.length - 1;
+}
+
+/** Applica una modifica e ridisegna; con barra=true ricalcola anche l'anteprima della barra. */
+function modifica(fn, barra = false) { fn(); render(); if (barra) anteprimaBarra(); }
+
+// ── selezione dall'anteprima ──
+$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; render(); } });
+$('#lista-ind').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b) { S.sel = { tipo: 'ind', id: b.dataset.id }; render(); } });
+$('#schermo').addEventListener('click', ev => {
+  const nav = ev.target.closest('.p-nav span[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; render(); return; }
+  const ind = ev.target.closest('[data-ind]'); if (ind) { S.sel = { tipo: 'ind', id: ind.dataset.ind }; render(); return; }
+  const card = ev.target.closest('.p-card'); if (card) { S.sel = { tipo: 'card', id: card.dataset.id }; renderAnteprima(); renderBarra(); renderEditor(); }
+});
 
 // ── pagine ──
-$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.card = null; render(); } });
-$('#schermo').addEventListener('click', ev => {
-  const chip = ev.target.closest('.p-chip'); if (chip) { S.pagina = Number(chip.dataset.i); S.card = null; render(); return; }
-  const card = ev.target.closest('.p-card'); if (card) { S.card = card.dataset.id; renderAnteprima(); renderCard(); }
-});
 $('#btn-pagina').addEventListener('click', () => modifica(() => {
+  if (S.cfg.pagine.length >= S.ov.maxPagine) return;
   S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', card: [] });
-  S.pagina = S.cfg.pagine.length - 1; S.card = null;
+  S.pagina = S.cfg.pagine.length - 1; S.sel = null;
   setTimeout(() => $('#pg-nome').select(), 0);
 }));
 $('#pg-nome').addEventListener('input', ev => { const p = paginaCorrente(); if (p) { p.nome = ev.target.value; renderPagine(); renderAnteprima(); renderTesta(); } });
@@ -207,15 +294,31 @@ $('#pg-giu').addEventListener('click', () => spostaPagina(1));
 $('#pg-elimina').addEventListener('click', () => {
   const p = paginaCorrente(); if (!p) return;
   if (p.card.length && !confirm(`Eliminare la pagina "${p.nome}" con ${p.card.length} card?`)) return;
-  modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.card = null; });
+  modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; });
+});
+$('#btn-pronte').addEventListener('click', async () => {
+  if ((S.cfg.pagine.length || S.cfg.barra.indicatori.length)
+    && !confirm('Sostituire pagine e barra in alto con quelle NIDO pronte? Puoi sempre modificarle prima di salvare.')) return;
+  try {
+    const r = await api('api/pronte');
+    modifica(() => { S.cfg.pagine = r.pagine; S.cfg.barra = r.barra; S.pagina = 0; S.sel = null; }, true);
+    toast(`${r.pagine.length} pagine pronte: controllale e premi "Salva e invia"`);
+  } catch (e) { toast(e.message, true); }
 });
 
 // ── card ──
 $('#btn-card').addEventListener('click', () => apriEntita('nuova'));
 $('#c-entita').addEventListener('click', () => apriEntita('cambia'));
 $('#c-nome').addEventListener('input', ev => { const c = cardCorrente(); if (c) { c.nome = ev.target.value; renderAnteprima(); renderTesta(); } });
-$('#c-tipo').addEventListener('click', ev => { const b = ev.target.closest('button'); const c = cardCorrente(); if (!b || !c) return;
-  modifica(() => { c.tipo = b.dataset.v; if (c.tipo === 'clima') c.azione = 'climate.set_temperature'; else if (!TIPI_AZIONE[c.tipo]) c.azione = ''; else if (!c.azione) c.azione = S.ent.find(x => x.entita === c.entita)?.azioni[0] ?? ''; }); });
+$('#c-tipo').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); const c = cardCorrente(); if (!b || !c) return;
+  modifica(() => {
+    c.tipo = b.dataset.v;
+    if (c.tipo === 'clima') c.azione = 'climate.set_temperature';
+    else if (!TIPI_AZIONE[c.tipo]) c.azione = '';
+    else if (!c.azione) c.azione = S.ent.find(x => x.entita === c.entita)?.azioni[0] ?? '';
+  });
+});
 $('#c-azione').addEventListener('change', ev => modifica(() => { cardCorrente().azione = ev.target.value; }));
 $('#c-passo').addEventListener('change', ev => modifica(() => { cardCorrente().passo = Number(ev.target.value); }));
 $('#c-icona').addEventListener('click', () => apriIcone('card'));
@@ -224,14 +327,51 @@ $('#c-largo').addEventListener('click', ev => { const b = ev.target.closest('but
 const spostaCard = d => modifica(() => { const a = paginaCorrente().card, i = a.indexOf(cardCorrente()), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; });
 $('#c-su').addEventListener('click', () => spostaCard(-1));
 $('#c-giu').addEventListener('click', () => spostaCard(1));
-$('#c-dup').addEventListener('click', () => modifica(() => { const a = paginaCorrente().card, c = cardCorrente(); const n = { ...structuredClone(c), id: uid() }; a.splice(a.indexOf(c) + 1, 0, n); S.card = n.id; }));
-$('#c-elimina').addEventListener('click', () => modifica(() => { const a = paginaCorrente().card; a.splice(a.indexOf(cardCorrente()), 1); S.card = null; }));
-$('#c-prova').addEventListener('click', async () => { const c = cardCorrente(); try { await post('api/prova', { azione: c.azione, entita: c.entita }); toast(`Eseguito ${c.azione}`); setTimeout(aggiornaStati, 800); } catch (e) { toast(e.message, true); } });
+$('#c-dup').addEventListener('click', () => modifica(() => { const a = paginaCorrente().card, c = cardCorrente(); const n = { ...structuredClone(c), id: uid() }; a.splice(a.indexOf(c) + 1, 0, n); S.sel = { tipo: 'card', id: n.id }; }));
+$('#c-elimina').addEventListener('click', () => modifica(() => { const a = paginaCorrente().card; a.splice(a.indexOf(cardCorrente()), 1); S.sel = null; }));
+$('#c-prova').addEventListener('click', async () => {
+  const c = cardCorrente();
+  try { await post('api/prova', { azione: c.azione, entita: c.entita }); toast(`Eseguito ${c.azione}`); setTimeout(aggiornaStati, 800); } catch (e) { toast(e.message, true); }
+});
+
+// ── barra in alto ──
+$('#b-wifi').addEventListener('change', ev => modifica(() => { S.cfg.barra.wifi = ev.target.checked; }));
+$('#b-batteria').addEventListener('change', ev => modifica(() => { S.cfg.barra.batteria = ev.target.checked; }));
+$('#ind-preset').addEventListener('change', ev => {
+  const p = S.ov.preset[Number(ev.target.value)]; ev.target.value = '';
+  if (!p || S.cfg.barra.indicatori.length >= 6) return;
+  const { descrizione, ...cfg } = p;
+  const ind = { ...structuredClone(cfg), id: uid() };
+  modifica(() => { S.cfg.barra.indicatori.push(ind); S.sel = { tipo: 'ind', id: ind.id }; }, true);
+  const serveEntita = ind.tipo === 'entita' || (ind.tipo === 'conteggio' && ind.gruppo === 'elenco');
+  if (serveEntita && !ind.entita) apriEntita('ind');
+});
+const campoInd = (sel, fn) => $(sel).addEventListener('change', e => { const i = indCorrente(); if (i) modifica(() => fn(i, e.target), true); });
+campoInd('#i-gruppo', (i, t) => { i.gruppo = t.value; });
+campoInd('#i-quando', (i, t) => { i.quando = t.value; });
+campoInd('#i-soglia', (i, t) => { i.soglia = Number(t.value) || 0; });
+campoInd('#i-valore', (i, t) => { i.valore = t.checked; });
+$('#i-nome').addEventListener('input', ev => { const i = indCorrente(); if (i) { i.nome = ev.target.value; renderBarra(); renderTesta(); } });
+$('#i-icona').addEventListener('click', () => apriIcone('ind'));
+$('#i-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { indCorrente().colore = b.dataset.c; }, true); });
+$('#i-entita-add').addEventListener('click', () => apriEntita('ind'));
+$('#i-entita').addEventListener('click', ev => {
+  const x = ev.target.closest('[data-rm]'); const i = indCorrente();
+  if (x && i) modifica(() => { i.entita = i.entita.split(',').filter(e => e && e !== x.dataset.rm).join(','); }, true);
+});
+const spostaInd = d => modifica(() => { const a = S.cfg.barra.indicatori, i = a.indexOf(indCorrente()), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; }, true);
+$('#i-su').addEventListener('click', () => spostaInd(-1));
+$('#i-giu').addEventListener('click', () => spostaInd(1));
+$('#i-elimina').addEventListener('click', () => modifica(() => { const a = S.cfg.barra.indicatori; a.splice(a.indexOf(indCorrente()), 1); S.sel = null; }, true));
 
 // ── scelta entità ──
+const sceltaMultipla = () => S.entScopo === 'ind' && indCorrente()?.tipo === 'conteggio';
 function apriEntita(scopo) {
-  S.entTarget = scopo; S.dominio = null;
+  S.entScopo = scopo; S.dominio = null;
   $('#ent-cerca').value = '';
+  $('#ent-sotto').textContent = sceltaMultipla()
+    ? 'Tocca tutte le entità da contare (verranno contate quelle accese o aperte), poi chiudi.'
+    : 'Dalle entità di Home Assistant, divise per stanza.';
   const dom = [...new Set(S.ent.map(e => e.dominio))].sort((a, b) => (DOMINI_NOME[a] ?? a).localeCompare(DOMINI_NOME[b] ?? b, 'it'));
   $('#ent-domini').innerHTML = `<button type="button" class="chip on" data-d="">Tutte</button>` + dom.map(d => `<button type="button" class="chip" data-d="${d}">${esc(DOMINI_NOME[d] ?? d)}</button>`).join('');
   renderEntita();
@@ -240,24 +380,48 @@ function apriEntita(scopo) {
 }
 function renderEntita() {
   const q = $('#ent-cerca').value.trim().toLowerCase();
+  const scelte = S.entScopo === 'ind' ? (indCorrente()?.entita ?? '').split(',').filter(Boolean) : [];
   const list = S.ent.filter(e => (!S.dominio || e.dominio === S.dominio) && (!q || e.nome.toLowerCase().includes(q) || e.entita.includes(q)));
-  let html = '', area = undefined;
+  let html = '', area;
   for (const e of list.slice(0, 400)) {
     if (e.area !== area) { area = e.area; html += `<h4>${esc(area ?? 'Senza stanza')}</h4>`; }
-    html += `<button type="button" data-e="${esc(e.entita)}"><i class="mdi mdi-${esc(e.proposta.icona)}"></i><span><b>${esc(e.nome)}</b><small>${esc(e.entita)}</small></span><em>${esc(e.vista.testo)}</em></button>`;
+    const si = scelte.includes(e.entita);
+    html += `<button type="button" data-e="${esc(e.entita)}" class="${si ? 'scelta' : ''}" aria-pressed="${si}"><i class="mdi mdi-${esc(e.proposta.icona)}"></i>`
+      + `<span><b>${esc(e.nome)}</b><small>${esc(e.entita)}</small></span><em>${si ? '✓ ' : ''}${esc(e.vista.testo)}</em></button>`;
   }
   $('#ent-lista').innerHTML = html || '<p class="note">Nessuna entità trovata.</p>';
 }
 $('#ent-cerca').addEventListener('input', renderEntita);
-$('#ent-domini').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; S.dominio = b.dataset.d || null; document.querySelectorAll('#ent-domini .chip').forEach(x => x.classList.toggle('on', x === b)); renderEntita(); });
+$('#ent-domini').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  S.dominio = b.dataset.d || null;
+  document.querySelectorAll('#ent-domini .chip').forEach(x => x.classList.toggle('on', x === b));
+  renderEntita();
+});
 $('#ent-lista').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-e]'); if (!b) return;
   const e = S.ent.find(x => x.entita === b.dataset.e);
+  if (S.entScopo === 'ind') {
+    const ind = indCorrente(); if (!ind) return;
+    if (sceltaMultipla()) {
+      const l = ind.entita.split(',').filter(Boolean);
+      modifica(() => { ind.entita = (l.includes(e.entita) ? l.filter(x => x !== e.entita) : [...l, e.entita]).join(','); }, true);
+      renderEntita();
+    } else {
+      $('#dlg-entita').close();
+      modifica(() => {
+        ind.entita = e.entita;
+        if (ind.nome === 'Entità' || ind.nome === '') ind.nome = e.nome.slice(0, 30);
+        if (ind.icona === 'help-circle') ind.icona = e.proposta.icona;
+      }, true);
+    }
+    return;
+  }
   $('#dlg-entita').close();
   modifica(() => {
-    if (S.entTarget === 'nuova') {
+    if (S.entScopo === 'nuova') {
       const c = { id: uid(), ...e.proposta };
-      paginaCorrente().card.push(c); S.card = c.id;
+      paginaCorrente().card.push(c); S.sel = { tipo: 'card', id: c.id };
     } else {
       const c = cardCorrente(); const old = S.ent.find(x => x.entita === c.entita);
       if (!c.nome || c.nome === old?.nome) c.nome = e.nome;
@@ -269,7 +433,7 @@ $('#ent-lista').addEventListener('click', ev => {
 
 // ── scelta icona ──
 function apriIcone(scopo) {
-  S.icoTarget = scopo;
+  S.icoScopo = scopo;
   $('#ico-cerca').value = '';
   renderIcone();
   $('#dlg-icona').showModal();
@@ -277,15 +441,20 @@ function apriIcone(scopo) {
 }
 function renderIcone() {
   const q = $('#ico-cerca').value.trim().toLowerCase();
-  const att = S.icoTarget === 'pagina' ? paginaCorrente()?.icona : cardCorrente()?.icona;
+  const att = S.icoScopo === 'pagina' ? paginaCorrente()?.icona : S.icoScopo === 'ind' ? indCorrente()?.icona : cardCorrente()?.icona;
   const list = S.ov.icone.filter(n => !q || n.includes(q) || (PAROLE[n] ?? '').includes(q));
-  $('#ico-lista').innerHTML = list.map(n => `<button type="button" data-n="${esc(n)}" class="${n === att ? 'on' : ''}"><i class="mdi mdi-${esc(n)}"></i><small>${esc(PAROLE[n]?.split(' ')[0] ?? n)}</small></button>`).join('') || '<p class="note">Nessuna icona trovata.</p>';
+  $('#ico-lista').innerHTML = list.map(n => `<button type="button" data-n="${esc(n)}" class="${n === att ? 'on' : ''}" title="${esc(n)}"><i class="mdi mdi-${esc(n)}"></i><small>${esc(PAROLE[n]?.split(' ')[0] ?? n)}</small></button>`).join('')
+    || '<p class="note">Nessuna icona trovata.</p>';
 }
 $('#ico-cerca').addEventListener('input', renderIcone);
 $('#ico-lista').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-n]'); if (!b) return;
   $('#dlg-icona').close();
-  modifica(() => { if (S.icoTarget === 'pagina') paginaCorrente().icona = b.dataset.n; else cardCorrente().icona = b.dataset.n; });
+  modifica(() => {
+    if (S.icoScopo === 'pagina') paginaCorrente().icona = b.dataset.n;
+    else if (S.icoScopo === 'ind') indCorrente().icona = b.dataset.n;
+    else cardCorrente().icona = b.dataset.n;
+  }, S.icoScopo === 'ind');
 });
 document.querySelectorAll('[data-chiudi]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
@@ -295,18 +464,19 @@ $('#sel-pannello').addEventListener('change', ev => {
   S.slug = ev.target.value; apriPannello();
 });
 $('#btn-salva').addEventListener('click', async () => {
-  const b = $('#btn-salva'); b.disabled = true;
+  $('#btn-salva').disabled = true;
   try {
     const r = await post(`api/pannelli/${encodeURIComponent(S.slug)}`, S.cfg);
     S.cfg = r.config; S.salvata = JSON.stringify(S.cfg);
     const p = pannello(); if (p) p.config = structuredClone(r.config);
+    if (S.sel?.tipo === 'ind' && !indCorrente()) S.sel = null;
     toast(r.inviato ? 'Salvato e inviato al pannello' : 'Salvato, ma il pannello non ha risposto: riprova con "Invia di nuovo"', !r.inviato);
     await aggiornaStatoPannello();
-    render();
+    render(); anteprimaBarra();
   } catch (e) { toast(e.message, true); renderTesta(); }
 });
 $('#btn-invia').addEventListener('click', async () => {
-  try { await post(`api/pannelli/${encodeURIComponent(S.slug)}/invia`); toast('Pagine e stati inviati al pannello'); }
+  try { await post(`api/pannelli/${encodeURIComponent(S.slug)}/invia`); toast('Pagine, stati e barra inviati al pannello'); }
   catch (e) { toast(e.message, true); }
   aggiornaStatoPannello();
 });
