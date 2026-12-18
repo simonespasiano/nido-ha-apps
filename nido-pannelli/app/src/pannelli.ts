@@ -3,7 +3,7 @@ import type { Home } from './home.js';
 import type { Store } from './db.js';
 import type { Options } from './config.js';
 import { ICONE } from './icone.js';
-import { COLORI, vista, type CardCfg, type TipoCard } from './formato.js';
+import { COLORI, coloreAttuale, vista, type CardCfg, type TipoCard } from './formato.js';
 import { barraVuota, calcolaBarra, sanitizzaBarra, testoSemplice, type BarraCfg } from './barra.js';
 
 export interface PaginaCfg { id: string; nome: string; icona: string; card: CardCfg[] }
@@ -38,7 +38,7 @@ export function sanitizza(raw: any): PannelloCfg {
       const entita = testo(c?.entita, 120);
       if (!/^[a-z_]+\.[a-z0-9_]+$/.test(entita)) continue;
       const tipo = TIPI.includes(c?.tipo) ? c.tipo as TipoCard : 'sensore';
-      const colore = /^[0-9A-Fa-f]{6}$/.test(String(c?.colore)) ? String(c.colore).toUpperCase() : COLORI[0];
+      const colore = coloreAttuale(String(c?.colore), COLORI[0]);
       const azione = testo(c?.azione, 60);
       card.push({
         id: testo(c?.id, 20) || idCasuale(), tipo, entita, nome: testo(c?.nome, 40, entita),

@@ -11,13 +11,21 @@ export interface CardCfg {
   entita: string;
   nome: string;
   icona: string;   // nome Material Design Icons, es. "lightbulb"
-  colore: string;  // esadecimale senza #, es. "F5A524"
+  colore: string;  // esadecimale senza #, es. "38BDF8"
   azione: string;  // es. "light.toggle"
   largo: boolean;
   passo: number;
 }
 
-export const COLORI = ['F5A524', '5EB1FF', '34D399', 'F87171', 'A78BFA', 'F472B6', '2DD4BF', 'A3A9B5'];
+export const COLORI = ['38BDF8', 'FACC15', '34D399', 'F87171', 'A78BFA', 'F472B6', '2DD4BF', '94A3B8'];
+
+/** Colori della vecchia palette (ambra e grigi caldi) portati su quella nuova: le pagine salvate si aggiornano da sole. */
+const VECCHI: Record<string, string> = { F5A524: 'FACC15', '38BDF8': '38BDF8', A3A9B5: '94A3B8', F2F3F5: 'F1F5F9' };
+export const coloreAttuale = (hex: string, ripiego: string): string => {
+  if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return ripiego;
+  const k = hex.toUpperCase();
+  return VECCHI[k] ?? k;
+};
 
 const n = (v: unknown): number | null => {
   const x = typeof v === 'number' ? v : parseFloat(String(v));
@@ -137,13 +145,13 @@ export function proposta(s: HAState): Omit<CardCfg, 'id'> {
   const nome = String(s.attributes?.friendly_name ?? s.entity_id);
   const base = { entita: s.entity_id, nome, largo: false, passo: 0.5 };
   switch (d) {
-    case 'light': return { ...base, tipo: 'interruttore', azione: 'light.toggle', icona: 'lightbulb', colore: 'F5A524' };
-    case 'switch': return { ...base, tipo: 'interruttore', azione: 'switch.toggle', icona: dc === 'outlet' ? 'power-socket-eu' : 'toggle-switch', colore: '5EB1FF' };
-    case 'input_boolean': return { ...base, tipo: 'interruttore', azione: 'input_boolean.toggle', icona: 'toggle-switch', colore: '5EB1FF' };
+    case 'light': return { ...base, tipo: 'interruttore', azione: 'light.toggle', icona: 'lightbulb', colore: 'FACC15' };
+    case 'switch': return { ...base, tipo: 'interruttore', azione: 'switch.toggle', icona: dc === 'outlet' ? 'power-socket-eu' : 'toggle-switch', colore: '38BDF8' };
+    case 'input_boolean': return { ...base, tipo: 'interruttore', azione: 'input_boolean.toggle', icona: 'toggle-switch', colore: '38BDF8' };
     case 'fan': return { ...base, tipo: 'interruttore', azione: 'fan.toggle', icona: 'fan', colore: '2DD4BF' };
     case 'automation': return { ...base, tipo: 'interruttore', azione: 'automation.toggle', icona: 'script-text', colore: 'A78BFA' };
-    case 'cover': return { ...base, tipo: 'tapparella', azione: '', icona: dc === 'garage' ? 'garage' : dc === 'curtain' ? 'curtains' : 'window-shutter', colore: '5EB1FF' };
-    case 'climate': return { ...base, tipo: 'clima', azione: 'climate.set_temperature', icona: 'radiator', colore: 'F5A524' };
+    case 'cover': return { ...base, tipo: 'tapparella', azione: '', icona: dc === 'garage' ? 'garage' : dc === 'curtain' ? 'curtains' : 'window-shutter', colore: '38BDF8' };
+    case 'climate': return { ...base, tipo: 'clima', azione: 'climate.set_temperature', icona: 'radiator', colore: 'FACC15' };
     case 'script': return { ...base, tipo: 'pulsante', azione: 'script.turn_on', icona: 'script-text', colore: 'A78BFA' };
     case 'scene': return { ...base, tipo: 'pulsante', azione: 'scene.turn_on', icona: 'palette', colore: 'F472B6' };
     case 'button': return { ...base, tipo: 'pulsante', azione: 'button.press', icona: 'play', colore: '34D399' };
@@ -151,21 +159,21 @@ export function proposta(s: HAState): Omit<CardCfg, 'id'> {
     case 'lock': return { ...base, tipo: 'sensore', azione: '', icona: 'lock', colore: 'F87171' };
     case 'media_player': return { ...base, tipo: 'interruttore', azione: 'media_player.media_play_pause', icona: dc === 'tv' ? 'television' : 'speaker', colore: 'F472B6' };
     case 'person': case 'device_tracker': return { ...base, tipo: 'sensore', azione: '', icona: 'account', colore: '34D399' };
-    case 'weather': return { ...base, tipo: 'sensore', azione: '', icona: 'weather-partly-cloudy', colore: '5EB1FF' };
-    case 'camera': return { ...base, tipo: 'sensore', azione: '', icona: 'cctv', colore: '5EB1FF' };
+    case 'weather': return { ...base, tipo: 'sensore', azione: '', icona: 'weather-partly-cloudy', colore: '38BDF8' };
+    case 'camera': return { ...base, tipo: 'sensore', azione: '', icona: 'cctv', colore: '38BDF8' };
     case 'binary_sensor': {
       const ic = dc === 'door' ? 'door' : dc === 'window' ? 'window-open' : dc === 'garage_door' ? 'garage'
         : ['motion', 'occupancy', 'presence'].includes(dc ?? '') ? 'motion-sensor' : dc === 'moisture' ? 'water'
         : dc === 'problem' || dc === 'safety' || dc === 'smoke' || dc === 'gas' ? 'alert-circle' : dc === 'lock' ? 'lock' : 'help-circle';
-      return { ...base, tipo: 'sensore', azione: '', icona: ic, colore: dc === 'problem' ? 'F87171' : '5EB1FF' };
+      return { ...base, tipo: 'sensore', azione: '', icona: ic, colore: dc === 'problem' ? 'F87171' : '38BDF8' };
     }
     case 'sensor': {
       const ic = dc === 'temperature' ? 'thermometer' : dc === 'humidity' ? 'water-percent' : dc === 'power' || dc === 'energy' ? 'flash'
         : dc === 'timestamp' ? 'bell' : dc === 'pressure' ? 'gauge' : 'gauge';
-      const col = dc === 'temperature' ? 'F5A524' : dc === 'humidity' ? '5EB1FF' : dc === 'power' || dc === 'energy' ? 'F5A524' : 'A3A9B5';
+      const col = dc === 'temperature' ? 'FACC15' : dc === 'humidity' ? '38BDF8' : dc === 'power' || dc === 'energy' ? 'FACC15' : '94A3B8';
       return { ...base, tipo: 'sensore', azione: '', icona: ic, colore: col };
     }
-    default: return { ...base, tipo: 'sensore', azione: '', icona: 'home-assistant', colore: 'A3A9B5' };
+    default: return { ...base, tipo: 'sensore', azione: '', icona: 'home-assistant', colore: '94A3B8' };
   }
 }
 

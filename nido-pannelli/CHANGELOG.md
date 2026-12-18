@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- **Nuovi colori**: via il crema e l'arancio, ora una palette fredda blu notte con accento azzurro, sia nell'app (chiara e scura) sia nell'anteprima del pannello; nuova icona azzurra
+- Colori delle card: azzurro, giallo, verde, rosso, viola, rosa, turchese e grigio; le luci e il riscaldamento propongono il giallo
+- Le pagine già salvate passano da sole ai nuovi colori (l'ambra diventa giallo, il blu diventa azzurro)
+- Serve il firmware nido-pannello aggiornato con la stessa palette
+
 ## 0.2.0
 
 - **Tutta l'interfaccia del pannello è configurabile**: fino a 5 pagine nella barra in basso, più *Sistema* che resta fissa (serve il firmware nido-pannello aggiornato)

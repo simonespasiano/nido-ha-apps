@@ -220,7 +220,7 @@ function renderEditor() {
   if (ind) renderInd(ind);
 }
 
-const swatch = att => [...new Set([...S.ov.colori, 'F2F3F5'])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
+const swatch = att => [...new Set([...S.ov.colori, 'F1F5F9'])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
 
 function renderCard(c) {
   const e = S.ent.find(x => x.entita === c.entita);

@@ -1,7 +1,7 @@
 /** Barra in alto del pannello: indicatori scelti dall'utente, calcolati qui e mandati al pannello. */
 import type { HAState, Home } from './home.js';
 import { ICONE } from './icone.js';
-import { vista } from './formato.js';
+import { coloreAttuale, vista } from './formato.js';
 
 export type TipoIndicatore = 'notifiche' | 'aggiornamenti' | 'conteggio' | 'entita';
 export type Gruppo = 'luci' | 'aperture' | 'persone' | 'batterie' | 'elenco';
@@ -35,25 +35,25 @@ const idCasuale = () => Math.random().toString(36).slice(2, 10);
 
 /** Indicatori pronti da aggiungere dall'editor. */
 export const PRESET: (Omit<IndicatoreCfg, 'id'> & { descrizione: string })[] = [
-  { tipo: 'notifiche', nome: 'Notifiche', icona: 'bell', colore: 'F2F3F5', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: false,
+  { tipo: 'notifiche', nome: 'Notifiche', icona: 'bell', colore: 'F1F5F9', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: false,
     descrizione: 'Campanella con il numero delle notifiche di Home Assistant; toccandola si apre l\'elenco' },
-  { tipo: 'aggiornamenti', nome: 'Aggiornamenti', icona: 'arrow-down', colore: '5EB1FF', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
+  { tipo: 'aggiornamenti', nome: 'Aggiornamenti', icona: 'arrow-down', colore: '38BDF8', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Quante app e integrazioni hanno un aggiornamento' },
-  { tipo: 'conteggio', nome: 'Aperture', icona: 'door-open', colore: 'F5A524', gruppo: 'aperture', entita: '', quando: 'attivo', soglia: 0, valore: false,
+  { tipo: 'conteggio', nome: 'Aperture', icona: 'door-open', colore: 'FACC15', gruppo: 'aperture', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Porte e finestre aperte, con il numero' },
-  { tipo: 'conteggio', nome: 'Luci accese', icona: 'lightbulb', colore: 'F5A524', gruppo: 'luci', entita: '', quando: 'attivo', soglia: 0, valore: false,
+  { tipo: 'conteggio', nome: 'Luci accese', icona: 'lightbulb', colore: 'FACC15', gruppo: 'luci', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Quante luci sono accese' },
   { tipo: 'conteggio', nome: 'Persone a casa', icona: 'account', colore: '34D399', gruppo: 'persone', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Quante persone sono a casa' },
   { tipo: 'conteggio', nome: 'Batterie scariche', icona: 'alert-circle', colore: 'F87171', gruppo: 'batterie', entita: '', quando: 'attivo', soglia: 20, valore: false,
     descrizione: 'Sensori con la batteria sotto il 20%' },
-  { tipo: 'conteggio', nome: 'Riscaldamento', icona: 'radiator', colore: 'F5A524', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
+  { tipo: 'conteggio', nome: 'Riscaldamento', icona: 'radiator', colore: 'FACC15', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Quanti caloriferi stanno scaldando (scegli i sensori)' },
   { tipo: 'entita', nome: 'Raspberry caldo', icona: 'thermometer', colore: 'F87171', gruppo: 'elenco', entita: 'sensor.raspberry_pi_temperatura_cpu', quando: 'soglia', soglia: 70, valore: true,
     descrizione: 'Termometro rosso con la temperatura, solo sopra la soglia' },
-  { tipo: 'entita', nome: 'Meteo', icona: 'weather-partly-cloudy', colore: '5EB1FF', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: true,
+  { tipo: 'entita', nome: 'Meteo', icona: 'weather-partly-cloudy', colore: '38BDF8', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: true,
     descrizione: 'Icona e temperatura dell\'entità meteo' },
-  { tipo: 'entita', nome: 'Entità', icona: 'home-assistant', colore: 'F5A524', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
+  { tipo: 'entita', nome: 'Entità', icona: 'home-assistant', colore: '38BDF8', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false,
     descrizione: 'Qualsiasi entità: sempre, solo quando è attiva o sopra una soglia' },
 ];
 
@@ -70,7 +70,7 @@ export function sanitizzaBarra(raw: any): BarraCfg {
       tipo: TIPI.includes(o?.tipo) ? o.tipo : 'entita',
       nome: String(o?.nome ?? 'Indicatore').slice(0, 30),
       icona: ICONE[o?.icona] ? String(o.icona) : 'help-circle',
-      colore: /^[0-9A-Fa-f]{6}$/.test(String(o?.colore)) ? String(o.colore).toUpperCase() : 'A3A9B5',
+      colore: coloreAttuale(String(o?.colore), '94A3B8'),
       gruppo: GRUPPI.includes(o?.gruppo) ? o.gruppo : 'elenco',
       entita,
       quando: QUANDO.includes(o?.quando) ? o.quando : 'attivo',
@@ -107,7 +107,7 @@ export function calcolaBarra(home: Home, barra: BarraCfg): IndicatorePannello[] 
         : ind.tipo === 'aggiornamenti' ? home.states().filter(s => s.entity_id.startsWith('update.') && s.state === 'on').length
         : conta(home, ind);
       if (n === 0 && ind.quando !== 'sempre') continue;
-      const p: IndicatorePannello = { i, c: n > 0 ? ind.colore : 'A3A9B5' };
+      const p: IndicatorePannello = { i, c: n > 0 ? ind.colore : '94A3B8' };
       if (n > 0) p.n = n > 9 ? '9+' : String(n);
       if (ind.tipo === 'notifiche') p.a = 'notifiche';
       out.push(p);
