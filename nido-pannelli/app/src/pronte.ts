@@ -36,7 +36,7 @@ export function paginePronte(home: Home): { pagine: PaginaCfg[]; barra: BarraCfg
       card(pappa('prossimo_pasto'), { nome: 'Prossimo pasto', icona: 'cat' }),
       card(pappa('crocchette_rimaste'), { nome: 'Crocchette rimaste', icona: 'bowl' }),
       card(camera('movimenti_oggi'), { nome: 'Movimenti oggi', icona: 'cctv' }),
-      card(impianto, { nome: 'Riscaldamento', icona: 'radiator', colore: 'F5A524' }),
+      card(impianto, { nome: 'Riscaldamento', icona: 'radiator', colore: 'FACC15' }),
     ]),
     pagina('Clima', 'thermometer', [
       ...climi.map(c => card(c, { passo: 0.5 })),
@@ -59,7 +59,7 @@ export function paginePronte(home: Home): { pagine: PaginaCfg[]; barra: BarraCfg
       card(pappa('programma_pasti'), { nome: 'Programma pasti', ...tipo('interruttore', 'switch.toggle') }),
       card(pappa('spuntino'), { nome: 'Spuntino' }),
       card(pappa('salta_il_prossimo_pasto'), { nome: 'Salta il prossimo' }),
-      card(pappa('dai_da_mangiare'), { nome: 'Dai da mangiare', icona: 'cat', colore: 'F5A524', largo: true }),
+      card(pappa('dai_da_mangiare'), { nome: 'Dai da mangiare', icona: 'cat', colore: '38BDF8', largo: true }),
     ]),
     pagina('Camera', 'cctv', [
       card(camera('movimenti_oggi'), { nome: 'Movimenti oggi', icona: 'motion-sensor' }),
@@ -74,10 +74,10 @@ export function paginePronte(home: Home): { pagine: PaginaCfg[]; barra: BarraCfg
   const barra: BarraCfg = {
     wifi: true, batteria: true,
     indicatori: [
-      { id: idCasuale(), tipo: 'notifiche', nome: 'Notifiche', icona: 'bell', colore: 'F2F3F5', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: false },
-      { id: idCasuale(), tipo: 'aggiornamenti', nome: 'Aggiornamenti', icona: 'arrow-down', colore: '5EB1FF', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false },
-      { id: idCasuale(), tipo: 'conteggio', nome: 'Aperture', icona: 'door-open', colore: 'F5A524', gruppo: 'aperture', entita: '', quando: 'attivo', soglia: 0, valore: false },
-      ...(caloriferi ? [{ id: idCasuale(), tipo: 'conteggio' as const, nome: 'Riscaldamento', icona: 'radiator', colore: 'F5A524', gruppo: 'elenco' as const, entita: caloriferi, quando: 'attivo' as const, soglia: 0, valore: false }] : []),
+      { id: idCasuale(), tipo: 'notifiche', nome: 'Notifiche', icona: 'bell', colore: 'F1F5F9', gruppo: 'elenco', entita: '', quando: 'sempre', soglia: 0, valore: false },
+      { id: idCasuale(), tipo: 'aggiornamenti', nome: 'Aggiornamenti', icona: 'arrow-down', colore: '38BDF8', gruppo: 'elenco', entita: '', quando: 'attivo', soglia: 0, valore: false },
+      { id: idCasuale(), tipo: 'conteggio', nome: 'Aperture', icona: 'door-open', colore: 'FACC15', gruppo: 'aperture', entita: '', quando: 'attivo', soglia: 0, valore: false },
+      ...(caloriferi ? [{ id: idCasuale(), tipo: 'conteggio' as const, nome: 'Riscaldamento', icona: 'radiator', colore: 'FACC15', gruppo: 'elenco' as const, entita: caloriferi, quando: 'attivo' as const, soglia: 0, valore: false }] : []),
       ...(home.get('sensor.raspberry_pi_temperatura_cpu') ? [{ id: idCasuale(), tipo: 'entita' as const, nome: 'Raspberry caldo', icona: 'thermometer', colore: 'F87171', gruppo: 'elenco' as const, entita: 'sensor.raspberry_pi_temperatura_cpu', quando: 'soglia' as const, soglia: 70, valore: true }] : []),
     ],
   };

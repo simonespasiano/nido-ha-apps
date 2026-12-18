@@ -12,7 +12,7 @@ import { paginePronte } from './pronte.js';
 import { ICONE } from './icone.js';
 import { COLORI, azioniPossibili, proposta, vista } from './formato.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pannelli] ${m}`);
 const who = (req: IncomingMessage) => { const w = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name']; return (Array.isArray(w) ? w[0] : w) ?? null; };
