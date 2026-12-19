@@ -77,3 +77,8 @@
 .chips .chip button:hover { color: var(--bad, #c33); }
 .ent-lista button.scelta { border-color: var(--accent); background: var(--accent-soft); }
 .p-nav span.vuota { cursor: default; }
+
+/* firmware */
+.fw-stato p { margin: 0 0 8px; }
+.fw-stato small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

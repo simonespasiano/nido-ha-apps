@@ -483,4 +483,39 @@ $('#btn-invia').addEventListener('click', async () => {
 window.addEventListener('beforeunload', ev => { if (sporca()) { ev.preventDefault(); ev.returnValue = ''; } });
 window.addEventListener('resize', ridimensiona);
 
+// --- Firmware del pannello: scarica da GitHub nella cartella di ESPHome ---
+const quando = iso => iso ? new Date(iso).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const corto = sha => sha ? sha.slice(0, 7) : '';
+function renderFirmware(f) {
+  const el = $('#fw-stato'), btn = $('#fw-scarica');
+  btn.disabled = true;
+  if (!f) { el.innerHTML = '<p class="note">Stato del firmware non disponibile.</p>'; return; }
+  if (!f.configurato) {
+    el.innerHTML = '<p class="note">Per scaricare il firmware serve un <b>token GitHub</b> di sola lettura: mettilo nella scheda <i>Configurazione</i> dell\'app (Token GitHub) e riavviala.</p>';
+    return;
+  }
+  if (!f.cartellaTrovata) { el.innerHTML = `<p class="note">Non trovo la cartella di ESPHome (<code>${esc(f.cartella)}</code>): installa l'app ESPHome.</p>`; return; }
+  if (f.errore) { el.innerHTML = `<p class="note late">${esc(f.errore)}</p>`; return; }
+  const inst = f.installato;
+  const righe = [
+    `<div><span>Su GitHub</span><b>${esc(corto(f.ultimo.sha))}</b><small>${esc(f.ultimo.messaggio)} · ${esc(quando(f.ultimo.data))}</small></div>`,
+    `<div><span>In ESPHome</span><b>${inst ? esc(corto(inst.sha)) : '—'}</b><small>${inst ? `scaricato ${esc(quando(inst.scaricato))}` : 'mai scaricato da qui'}</small></div>`,
+  ];
+  el.innerHTML = `<p><span class="pill ${f.aggiornato ? 'ok' : 'warn'}">${f.aggiornato ? 'Aggiornato' : 'C\'è una versione nuova'}</span></p><div class="facts">${righe.join('')}</div>`;
+  btn.disabled = false;
+  btn.textContent = f.aggiornato ? 'Scarica di nuovo' : 'Scarica l\'ultima versione';
+}
+async function caricaFirmware(forza = false) {
+  try { renderFirmware(await api(`api/firmware${forza ? '?forza=1' : ''}`)); } catch { renderFirmware(null); }
+}
+$('#fw-scarica').addEventListener('click', async () => {
+  const btn = $('#fw-scarica'); btn.disabled = true; btn.textContent = 'Scarico…';
+  try {
+    const r = await post('api/firmware/scarica');
+    renderFirmware(r.stato);
+    toast(`Firmware ${corto(r.commit.sha)} copiato in ESPHome (${r.file} file). Ora in ESPHome: Installa → Wirelessly`);
+  } catch (e) { toast(e.message, true); caricaFirmware(); }
+});
+
 carica();
+caricaFirmware(true);
