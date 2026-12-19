@@ -11,6 +11,28 @@ Crea le pagine dei pannelli NIDO a muro (Waveshare ESP32-S3-Touch-LCD-4B con il 
 3. Nelle opzioni dell'integrazione ESPHome del pannello attiva
    **"Consenti al dispositivo di eseguire azioni di Home Assistant"**: senza, il pannello mostra le card ma i tocchi non arrivano.
 
+## Firmware del pannello dal telefono
+
+ESPHome compila i file che stanno nella cartella `esphome` di Home Assistant, non quelli su GitHub.
+La scheda **Firmware del pannello** li copia lì da GitHub con un tocco, anche dall'app di Home Assistant sul telefono.
+
+**Una volta sola: il token GitHub**
+
+1. Su GitHub apri [Fine-grained tokens → Generate new token](https://github.com/settings/personal-access-tokens/new).
+2. *Repository access*: **Only select repositories** → `nido-pannello`.
+3. *Permissions* → *Repository permissions* → **Contents: Read-only**. Nient'altro.
+4. Copia il token e incollalo in questa app → *Configurazione* → **Token GitHub**, poi riavvia l'app.
+
+**Ogni aggiornamento**
+
+1. Apri NIDO Pannelli: la scheda dice se su GitHub c'è una versione nuova.
+2. **Scarica l'ultima versione**: copia `nido-pannello.yaml`, `nido_utils.h`, `icone.json`, `components/` e `sounds/`
+   nella cartella di ESPHome. `secrets.yaml` e gli altri dispositivi non vengono toccati; i file tolti dal repository
+   vengono tolti anche lì. La versione precedente resta in `/data/copia-precedente` dell'app.
+3. **Apri ESPHome** → tre puntini su NIDO Pannello → **Installa** → **Wirelessly**.
+
+ESPHome non permette ad altre app di avviare la compilazione, per questo l'ultimo passo resta in ESPHome.
+
 ## Come si usa
 
 - **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine (al massimo 5). Sul pannello sono le voci della barra in basso; la sesta voce è sempre *Sistema*, la pagina fissa del pannello.

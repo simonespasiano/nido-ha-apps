@@ -1,5 +1,5 @@
 name: NIDO Pannelli
-version: "0.2.1"
+version: "0.3.0"
 slug: nido_pannelli
 description: Le pagine dei pannelli NIDO a muro (ESP32) - card per luci, prese, clima, tapparelle, sensori e scene, con editor e anteprima
 url: https://github.com/simonespasiano/nido-ha-apps
@@ -15,10 +15,19 @@ panel_icon: mdi:tablet-dashboard
 panel_title: NIDO Pannelli
 # serve per leggere gli stati, chiamare i servizi dei pannelli ESPHome e ricevere le loro richieste
 homeassistant_api: true
+# serve per copiare il firmware dei pannelli nella cartella di ESPHome (/homeassistant/esphome)
+map:
+  - homeassistant_config:rw
 options:
   pannelli: []
+  github_token: ""
+  firmware_repo: simonespasiano/nido-pannello
+  firmware_ramo: main
   debug: false
 schema:
   pannelli:
     - str
+  github_token: password?
+  firmware_repo: str
+  firmware_ramo: str
   debug: bool

@@ -54,6 +54,16 @@
             <select id="ind-preset"></select>
           </label>
         </section>
+
+        <section class="card" aria-labelledby="t-fw">
+          <div class="card-head"><h2 id="t-fw">Firmware del pannello</h2></div>
+          <div id="fw-stato" class="fw-stato"><p class="note">Caricamento…</p></div>
+          <div class="f-row">
+            <button class="btn primary small" id="fw-scarica" type="button" disabled>Scarica l'ultima versione</button>
+            <a class="btn small" id="fw-esphome" href="/hassio/ingress/5c53de3b_esphome" target="_top">Apri ESPHome</a>
+          </div>
+          <p class="note">Copia i file da GitHub nella cartella di ESPHome (<code>secrets.yaml</code> non si tocca). Poi in ESPHome: tre puntini su NIDO Pannello → <b>Installa</b> → <b>Wirelessly</b>.</p>
+        </section>
       </div>
 
       <section class="col-anteprima" aria-label="Anteprima del pannello">

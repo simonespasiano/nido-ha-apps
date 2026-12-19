@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
-import { DATA_DIR, DEMO, PORT, loadOptions } from './config.js';
+import { DATA_DIR, DEMO, ESPHOME_DIR, PORT, loadOptions } from './config.js';
+import { Firmware } from './firmware.js';
 import { Store } from './db.js';
 import { HAHome, type Home } from './home.js';
 import { DemoHome } from './demo.js';
@@ -12,7 +13,7 @@ import { paginePronte } from './pronte.js';
 import { ICONE } from './icone.js';
 import { COLORI, azioniPossibili, proposta, vista } from './formato.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pannelli] ${m}`);
 const who = (req: IncomingMessage) => { const w = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name']; return (Array.isArray(w) ? w[0] : w) ?? null; };
@@ -26,6 +27,7 @@ async function main() {
   const store = new Store(DATA_DIR);
   const home: Home = DEMO ? new DemoHome() : new HAHome(log);
   const pannelli = new Pannelli(home, store, opts, log);
+  const firmware = new Firmware({ token: opts.github_token, repo: opts.firmware_repo, ramo: opts.firmware_ramo, cartella: ESPHOME_DIR, dati: DATA_DIR }, log);
 
   home.onEvent('esphome.nido_pannelli_richiesta', d => { pannelli.richiesta(d).catch(e => log(`Errore richiesta: ${e}`)); });
   home.onEvent('esphome.nido_pannelli_comando', d => { pannelli.comando(d).catch(e => log(`Errore comando: ${e}`)); });
@@ -102,6 +104,14 @@ async function main() {
   });
 
   app.get('/api/diario', () => ({ log: store.logs(100) }));
+
+  // Firmware: ultima versione su GitHub e copia nella cartella di ESPHome
+  app.get('/api/firmware', (_p, q) => firmware.stato(q.get('forza') === '1'));
+  app.post('/api/firmware/scarica', async (_p, _q, req) => {
+    const r = await firmware.scarica();
+    store.log('firmware', `Firmware ${r.commit.sha.slice(0, 7)} copiato in ESPHome (${r.file} file)`, who(req));
+    return { ...r, stato: await firmware.stato() };
+  });
 
   await app.listen(PORT);
   log(`Interfaccia su http://localhost:${PORT}`);

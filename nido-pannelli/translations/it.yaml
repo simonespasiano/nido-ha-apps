@@ -2,5 +2,14 @@ configuration:
   pannelli:
     name: Pannelli
     description: Nomi dei dispositivi ESPHome da gestire (es. nido-pannello). Vuoto = tutti i pannelli NIDO trovati
+  github_token:
+    name: Token GitHub
+    description: Token di sola lettura del repository del firmware, per scaricarlo con "Scarica l'ultima versione"
+  firmware_repo:
+    name: Repository del firmware
+    description: Repository GitHub del firmware dei pannelli (proprietario/nome)
+  firmware_ramo:
+    name: Ramo del firmware
+    description: Ramo da cui scaricare il firmware, di solito main
   debug:
     name: Registro dettagliato
