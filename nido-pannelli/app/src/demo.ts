@@ -59,7 +59,7 @@ export class DemoHome implements Home {
   areaOf(e: string) { const a = this.area.get(e); return a ? this.areaList.find(x => x.id === a)?.name ?? null : null; }
   onChange(cb: (e: string, n: HAState | undefined) => void) { this.changeCbs.push(cb); }
   onEvent() { /* nessun evento nel demo */ }
-  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {}, nido_pannello_barra: {}, nido_pannello_notifiche: {} } }; }
+  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {} } }; }
   notifiche() { return this.notif; }
   onNotifiche(cb: () => void) { this.notifCbs.push(cb); }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- **Anteprima uguale al nuovo pannello**: l'editor segue l'interfaccia *Quadrante* del firmware, con i nomi delle pagine in alto, il menu a cerchi e gli stessi colori e caratteri
+- Il cerchio con la casa mostra il menu, con le tue pagine e *Sistema*
+- **Pagine pronte** nuove: Luci, Prese, Scene e Casa. Clima, tapparelle, pappa e camera hanno già la loro pagina fissa sul pannello
+- La barra in alto non c'è più: la scheda degli indicatori compare solo con i firmware che la usano, e le impostazioni salvate restano
+- **Corretto**: l'app mandava barra e notifiche anche ai pannelli che non le hanno, e l'invio poteva risultare "non riuscito" anche se le pagine erano arrivate
+- Serve il firmware nido-pannello con l'interfaccia Quadrante
+
 ## 0.3.0
 
 - **Firmware del pannello**: nuova scheda che confronta la versione su GitHub con quella nella cartella di ESPHome e la scarica con un tocco, anche dal telefono. Poi basta *Installa* in ESPHome

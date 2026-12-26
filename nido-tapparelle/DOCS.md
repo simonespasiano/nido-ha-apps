@@ -48,6 +48,7 @@ Dopo un movimento non fatto da NIDO le automazioni si mettono **in pausa** per q
 
 Un insieme di posizioni, ad esempio "Film": soggiorno chiusa, cucina al 30%. "Usa le posizioni attuali" li crea in un attimo.
 Si avviano dalla scheda Tapparelle, da un'automazione o da Home Assistant (un pulsante per scenario).
+Compaiono anche sul pannello NIDO a muro: serve MQTT, e lì ci stanno 6 scenari. Se sono di più, i primi 5 restano in vista e gli altri si aprono con "Altri".
 
 ## Automazioni
 
@@ -104,7 +105,7 @@ quando una tapparella non arriva dove doveva e, se vuoi, a ogni automazione.
 
 Con MQTT compare il dispositivo **NIDO Tapparelle** con:
 
-- `select` **Modalità**
+- `select` **Modalità** (negli attributi anche `scenari`: `id|nome|1` separati da `;`, con 1 per lo scenario in atto)
 - `switch` **Protezione dal sole**
 - `button` **Apri tutte**, **Chiudi tutte** e uno per ogni **scenario**
 - `sensor` **Prossimo movimento** (con regola e azione negli attributi)

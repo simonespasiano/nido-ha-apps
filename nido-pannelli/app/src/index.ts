@@ -8,12 +8,12 @@ import { HAHome, type Home } from './home.js';
 import { DemoHome } from './demo.js';
 import { HttpError, MiniServer } from './http.js';
 import { MAX_PAGINE, Pannelli } from './pannelli.js';
-import { PRESET, sanitizzaBarra } from './barra.js';
+import { PRESET } from './barra.js';
 import { paginePronte } from './pronte.js';
 import { ICONE } from './icone.js';
 import { COLORI, azioniPossibili, proposta, vista } from './formato.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pannelli] ${m}`);
 const who = (req: IncomingMessage) => { const w = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name']; return (Array.isArray(w) ? w[0] : w) ?? null; };
@@ -80,14 +80,6 @@ async function main() {
     if (info?.errore) throw new HttpError(502, info.errore);
     return { ok: true };
   });
-
-  // Anteprima della barra in alto con la configurazione non ancora salvata
-  const NOME_ICONA = Object.fromEntries(Object.entries(ICONE).map(([n, c]) => [c, n]));
-  app.post('/api/anteprima-barra', (_p, _q, _req, b) => ({
-    // un indicatore alla volta, così l'editor sa quale icona corrisponde a quale indicatore
-    indicatori: (() => { const barra = sanitizzaBarra(b ?? {}); return barra.indicatori.flatMap(ind =>
-      pannelli.barraOra({ ...barra, indicatori: [ind] }).map(x => ({ ...x, id: ind.id, icona: NOME_ICONA[x.i] ?? 'help-circle' }))); })(),
-  }));
 
   // Pagine pronte costruite con le entità trovate (non salvate: le carica l'editor)
   app.get('/api/pronte', () => paginePronte(home));

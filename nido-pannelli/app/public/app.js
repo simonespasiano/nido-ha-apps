@@ -1,4 +1,4 @@
-/* NIDO Pannelli: editor dell'interfaccia dei pannelli a muro (pagine + barra in alto) */
+/* NIDO Pannelli: editor dell'interfaccia dei pannelli a muro */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = p => fetch(p, { cache: 'no-store' }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; });
@@ -37,7 +37,7 @@ const DESCR_IND = {
 const NOMI_GRUPPO = { luci: 'luci accese', aperture: 'aperte', persone: 'a casa', batterie: 'scariche', elenco: 'scelte' };
 const NOMI_QUANDO = { sempre: 'sempre', attivo: 'se attiva', soglia: 'sopra soglia' };
 
-const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, barraPrev: [] };
+const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, menu: false };
 
 const pannello = () => S.ov?.pannelli.find(p => p.slug === S.slug);
 const paginaCorrente = () => S.cfg?.pagine[S.pagina] ?? null;
@@ -66,26 +66,16 @@ function apriPannello() {
   const p = pannello();
   S.cfg = p ? structuredClone(p.config) : { pagine: [], barra: { wifi: true, batteria: true, indicatori: [] } };
   S.salvata = JSON.stringify(S.cfg);
-  S.pagina = 0; S.sel = null; S.barraPrev = [];
-  render(); anteprimaBarra();
+  S.pagina = 0; S.sel = null; S.menu = false;
+  render();
 }
 
 async function aggiornaStati() {
   const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.map(c => c.entita)))];
   try {
     if (ent.length) Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`));
-    S.barraPrev = (await post('api/anteprima-barra', S.cfg.barra)).indicatori;
     renderAnteprima();
   } catch { /* riprova al giro dopo */ }
-}
-
-/** Chiede al server come apparirebbe adesso la barra (con i numeri veri). */
-let tBarra;
-function anteprimaBarra() {
-  clearTimeout(tBarra);
-  tBarra = setTimeout(async () => {
-    try { S.barraPrev = (await post('api/anteprima-barra', S.cfg.barra)).indicatori; renderAnteprima(); } catch { /* ignora */ }
-  }, 250);
 }
 
 async function aggiornaStatoPannello() {
@@ -133,11 +123,13 @@ function renderPagine() {
   }
   const piena = pg.length >= S.ov.maxPagine;
   $('#btn-pagina').disabled = piena;
-  $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: è lo spazio della barra in basso` : '';
+  $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: di più non stanno nel menu del pannello` : '';
   $('#btn-card').disabled = !p;
 }
 
 function renderBarra() {
+  // solo per i firmware che hanno ancora la barra in alto
+  $('#sez-barra').hidden = !pannello()?.barra;
   const b = S.cfg.barra;
   $('#b-wifi').checked = b.wifi;
   $('#b-batteria').checked = b.batteria;
@@ -152,7 +144,7 @@ function renderBarra() {
 
 /** Posizioni delle card come nel firmware: 2 colonne da 216, righe da 120. */
 function layout(cards) {
-  let col = 0, y = 8;
+  let col = 0, y = 4;
   return cards.map(c => {
     if (c.largo && col === 1) { col = 0; y += 120; }
     const pos = { x: 16 + col * 232, y, w: c.largo ? 448 : 216 };
@@ -161,16 +153,26 @@ function layout(cards) {
   });
 }
 
+/** Il menu del pannello: un cerchio per pagina più Sistema, disposti come nel firmware. */
+function menuPannello(pg) {
+  const voci = [...pg.map((x, i) => ({ nome: x.nome, icona: x.icona, i })), { nome: 'Sistema', icona: 'cog' }];
+  const n = voci.length;
+  return `<div class="p-menu">${voci.map((v, k) => {
+    const a = (n <= 2 ? 180 + k * 180 : -90 + k * 360 / n) * Math.PI / 180;
+    const lunga = v.nome.split(' ').some(w => w.length > 9);
+    return `<button type="button" class="p-voce${lunga ? ' lunga' : ''}" ${v.i == null ? 'disabled title="Pagina fissa del pannello"' : `data-i="${v.i}"`}
+      style="left:${Math.round(240 + 172 * Math.cos(a)) - 56}px;top:${Math.round(240 + 172 * Math.sin(a)) - 56}px"><i class="mdi mdi-${esc(v.icona)}"></i><span>${esc(v.nome)}</span></button>`;
+  }).join('')}
+    <div class="p-stato">84% <i class="mdi mdi-battery-80"></i><i class="mdi mdi-power-plug"></i><i class="mdi mdi-wifi-strength-4"></i></div>
+    <span class="p-tondo centro"><i class="mdi mdi-home"></i></span></div>`;
+}
+
 function renderAnteprima() {
   const sc = $('#schermo');
-  const pg = S.cfg.pagine, p = paginaCorrente(), b = S.cfg.barra;
-  const ind = S.barraPrev.map(x => `<span class="p-ind${x.n ? ' badge' : ''}${S.sel?.id === x.id ? ' sel' : ''}" data-ind="${esc(x.id)}" style="color:#${x.c}" title="Indicatore">`
-    + `<i class="mdi mdi-${esc(x.icona)}"></i>${x.t ? `<small>${esc(x.t)}</small>` : ''}${x.n ? `<b>${esc(x.n)}</b>` : ''}</span>`).join('');
-  const head = `<div class="p-head"><span>${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
-    <span class="tit">${esc(p?.nome ?? 'NIDO')}</span>
-    <span class="st">${ind}${b.batteria ? '<i class="mdi mdi-power-plug"></i>' : ''}${b.wifi ? '<i class="mdi mdi-wifi-strength-4"></i>' : ''}</span></div>`;
+  const pg = S.cfg.pagine, p = paginaCorrente();
+  if (S.menu) { sc.innerHTML = menuPannello(pg); ridimensiona(); return; }
   let griglia;
-  if (!pg.length) griglia = `<div class="p-vuoto">Crea le tue pagine con l'app NIDO Pannelli in Home Assistant</div>`;
+  if (!pg.length) griglia = `<div class="p-vuoto">Le tue pagine si creano dall'app NIDO Pannelli in Home Assistant</div>`;
   else if (!p.card.length) griglia = `<div class="p-vuoto">Pagina vuota: aggiungi le card</div>`;
   else {
     const pos = layout(p.card);
@@ -193,13 +195,14 @@ function renderAnteprima() {
         ${c.tipo !== 'tapparella' ? `<span class="so">${esc(v.sotto)}</span>` : ''}${extra}</button>`;
     }).join('')}</div></div>`;
   }
-  // barra in basso: le pagine (max 5, 80px l'una) e poi Sistema, fisso
-  const voci = pg.slice(0, S.ov.maxPagine).map((x, i) => `<span data-i="${i}" class="${i === S.pagina ? 'on' : ''}"><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</span>`);
-  while (voci.length < S.ov.maxPagine) voci.push('<span class="vuota"></span>');
-  voci.push('<span title="Pagina fissa del pannello"><i class="mdi mdi-cog"></i>Sistema</span>');
-  const nav = `<div class="p-nav">${voci.join('')}</div>`;
-  const scroll = $('.p-griglia', sc)?.scrollTop ?? 0;
-  sc.innerHTML = head + griglia + nav;
+  // in alto: il cerchio che torna a Casa e i nomi delle pagine
+  const testa = `<button type="button" class="p-tondo" id="p-casa" title="Mostra il menu" aria-label="Mostra il menu"><i class="mdi mdi-home"></i></button>
+    <div class="p-schede">${pg.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.pagina ? 'on' : ''}"><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
+  const scroll = $('.p-griglia', sc)?.scrollTop ?? 0, scrollX = $('.p-schede', sc)?.scrollLeft ?? 0;
+  sc.innerHTML = testa + griglia;
+  // la pagina scelta resta sempre in vista, come sul pannello
+  const schede = $('.p-schede', sc), on = $('.on', schede);
+  schede.scrollLeft = on ? Math.min(on.offsetLeft, Math.max(scrollX, on.offsetLeft + on.offsetWidth + 16 - schede.clientWidth)) : 0;
   const g = $('.p-griglia', sc); if (g) g.scrollTop = scroll;
   ridimensiona();
 }
@@ -267,21 +270,23 @@ function renderInd(ind) {
   $('#i-giu').disabled = i === a.length - 1;
 }
 
-/** Applica una modifica e ridisegna; con barra=true ricalcola anche l'anteprima della barra. */
-function modifica(fn, barra = false) { fn(); render(); if (barra) anteprimaBarra(); }
+/** Applica una modifica e ridisegna. */
+function modifica(fn) { fn(); render(); }
 
 // ── selezione dall'anteprima ──
-$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; render(); } });
+$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; S.menu = false; render(); } });
 $('#lista-ind').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b) { S.sel = { tipo: 'ind', id: b.dataset.id }; render(); } });
 $('#schermo').addEventListener('click', ev => {
-  const nav = ev.target.closest('.p-nav span[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; render(); return; }
-  const ind = ev.target.closest('[data-ind]'); if (ind) { S.sel = { tipo: 'ind', id: ind.dataset.ind }; render(); return; }
+  if (ev.target.closest('#p-casa')) { S.menu = true; S.sel = null; render(); return; }
+  if (ev.target.closest('.p-tondo.centro')) { S.menu = false; render(); return; }
+  const nav = ev.target.closest('[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; S.menu = false; render(); return; }
   const card = ev.target.closest('.p-card'); if (card) { S.sel = { tipo: 'card', id: card.dataset.id }; renderAnteprima(); renderBarra(); renderEditor(); }
 });
 
 // ── pagine ──
 $('#btn-pagina').addEventListener('click', () => modifica(() => {
   if (S.cfg.pagine.length >= S.ov.maxPagine) return;
+  S.menu = false;
   S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', card: [] });
   S.pagina = S.cfg.pagine.length - 1; S.sel = null;
   setTimeout(() => $('#pg-nome').select(), 0);
@@ -297,11 +302,12 @@ $('#pg-elimina').addEventListener('click', () => {
   modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; });
 });
 $('#btn-pronte').addEventListener('click', async () => {
-  if ((S.cfg.pagine.length || S.cfg.barra.indicatori.length)
-    && !confirm('Sostituire pagine e barra in alto con quelle NIDO pronte? Puoi sempre modificarle prima di salvare.')) return;
+  if (S.cfg.pagine.length
+    && !confirm('Sostituire le pagine con quelle NIDO pronte? Puoi sempre modificarle prima di salvare.')) return;
   try {
     const r = await api('api/pronte');
-    modifica(() => { S.cfg.pagine = r.pagine; S.cfg.barra = r.barra; S.pagina = 0; S.sel = null; }, true);
+    if (!r.pagine.length) { toast('Non ho trovato luci, prese o scene in Home Assistant', true); return; }
+    modifica(() => { S.cfg.pagine = r.pagine; S.pagina = 0; S.sel = null; S.menu = false; });
     toast(`${r.pagine.length} pagine pronte: controllale e premi "Salva e invia"`);
   } catch (e) { toast(e.message, true); }
 });
@@ -342,27 +348,27 @@ $('#ind-preset').addEventListener('change', ev => {
   if (!p || S.cfg.barra.indicatori.length >= 6) return;
   const { descrizione, ...cfg } = p;
   const ind = { ...structuredClone(cfg), id: uid() };
-  modifica(() => { S.cfg.barra.indicatori.push(ind); S.sel = { tipo: 'ind', id: ind.id }; }, true);
+  modifica(() => { S.cfg.barra.indicatori.push(ind); S.sel = { tipo: 'ind', id: ind.id }; });
   const serveEntita = ind.tipo === 'entita' || (ind.tipo === 'conteggio' && ind.gruppo === 'elenco');
   if (serveEntita && !ind.entita) apriEntita('ind');
 });
-const campoInd = (sel, fn) => $(sel).addEventListener('change', e => { const i = indCorrente(); if (i) modifica(() => fn(i, e.target), true); });
+const campoInd = (sel, fn) => $(sel).addEventListener('change', e => { const i = indCorrente(); if (i) modifica(() => fn(i, e.target)); });
 campoInd('#i-gruppo', (i, t) => { i.gruppo = t.value; });
 campoInd('#i-quando', (i, t) => { i.quando = t.value; });
 campoInd('#i-soglia', (i, t) => { i.soglia = Number(t.value) || 0; });
 campoInd('#i-valore', (i, t) => { i.valore = t.checked; });
 $('#i-nome').addEventListener('input', ev => { const i = indCorrente(); if (i) { i.nome = ev.target.value; renderBarra(); renderTesta(); } });
 $('#i-icona').addEventListener('click', () => apriIcone('ind'));
-$('#i-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { indCorrente().colore = b.dataset.c; }, true); });
+$('#i-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { indCorrente().colore = b.dataset.c; }); });
 $('#i-entita-add').addEventListener('click', () => apriEntita('ind'));
 $('#i-entita').addEventListener('click', ev => {
   const x = ev.target.closest('[data-rm]'); const i = indCorrente();
-  if (x && i) modifica(() => { i.entita = i.entita.split(',').filter(e => e && e !== x.dataset.rm).join(','); }, true);
+  if (x && i) modifica(() => { i.entita = i.entita.split(',').filter(e => e && e !== x.dataset.rm).join(','); });
 });
-const spostaInd = d => modifica(() => { const a = S.cfg.barra.indicatori, i = a.indexOf(indCorrente()), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; }, true);
+const spostaInd = d => modifica(() => { const a = S.cfg.barra.indicatori, i = a.indexOf(indCorrente()), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; });
 $('#i-su').addEventListener('click', () => spostaInd(-1));
 $('#i-giu').addEventListener('click', () => spostaInd(1));
-$('#i-elimina').addEventListener('click', () => modifica(() => { const a = S.cfg.barra.indicatori; a.splice(a.indexOf(indCorrente()), 1); S.sel = null; }, true));
+$('#i-elimina').addEventListener('click', () => modifica(() => { const a = S.cfg.barra.indicatori; a.splice(a.indexOf(indCorrente()), 1); S.sel = null; }));
 
 // ── scelta entità ──
 const sceltaMultipla = () => S.entScopo === 'ind' && indCorrente()?.tipo === 'conteggio';
@@ -405,7 +411,7 @@ $('#ent-lista').addEventListener('click', ev => {
     const ind = indCorrente(); if (!ind) return;
     if (sceltaMultipla()) {
       const l = ind.entita.split(',').filter(Boolean);
-      modifica(() => { ind.entita = (l.includes(e.entita) ? l.filter(x => x !== e.entita) : [...l, e.entita]).join(','); }, true);
+      modifica(() => { ind.entita = (l.includes(e.entita) ? l.filter(x => x !== e.entita) : [...l, e.entita]).join(','); });
       renderEntita();
     } else {
       $('#dlg-entita').close();
@@ -413,7 +419,7 @@ $('#ent-lista').addEventListener('click', ev => {
         ind.entita = e.entita;
         if (ind.nome === 'Entità' || ind.nome === '') ind.nome = e.nome.slice(0, 30);
         if (ind.icona === 'help-circle') ind.icona = e.proposta.icona;
-      }, true);
+      });
     }
     return;
   }
@@ -472,7 +478,7 @@ $('#btn-salva').addEventListener('click', async () => {
     if (S.sel?.tipo === 'ind' && !indCorrente()) S.sel = null;
     toast(r.inviato ? 'Salvato e inviato al pannello' : 'Salvato, ma il pannello non ha risposto: riprova con "Invia di nuovo"', !r.inviato);
     await aggiornaStatoPannello();
-    render(); anteprimaBarra();
+    render();
   } catch (e) { toast(e.message, true); renderTesta(); }
 });
 $('#btn-invia').addEventListener('click', async () => {

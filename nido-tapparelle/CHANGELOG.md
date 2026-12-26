@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- **Scenari sul pannello a muro**: l'entità *Modalità* ha il nuovo attributo `scenari`, con l'elenco degli scenari e quello in atto. Il pannello NIDO con l'interfaccia Quadrante li mostra da solo: quando ne crei, rinomini o elimini uno, il pannello si aggiorna
+
 ## 0.2.0
 
 - **Plancia NIDO Tapparelle**: all'avvio l'app crea la plancia *NIDO Tapparelle* con l'app a tutto schermo. Si può scegliere come **pagina iniziale** di Home Assistant e riordinare come le altre plance; l'accesso resta protetto come nel pannello laterale. Si disattiva con la nuova opzione `plancia`
