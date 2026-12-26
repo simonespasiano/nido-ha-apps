@@ -11,7 +11,7 @@ import { Engine, MODE_LABEL } from './engine.js';
 import { Bridge } from './bridge.js';
 import { setupPlancia } from './plancia.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const opts = loadOptions();
 const store = new Store(DATA_DIR);
@@ -41,7 +41,8 @@ const who = (req: IncomingMessage) => {
 };
 
 const app = new MiniServer(join(here, '..', 'public'));
-app.proxy('/go2rtc', GO2RTC_API_PORT, () => engine.liveAllowed() ? null : 'Diretta disattivata quando c\'è qualcuno in casa');
+// solo il WebSocket della diretta: il resto dell'API di go2rtc (configurazione, chiavi, sorgenti) non va esposto
+app.proxyWs('/go2rtc/api/ws', GO2RTC_API_PORT, `/api/ws?src=${STREAM}`, () => engine.liveAllowed() ? null : 'Diretta disattivata quando c\'è qualcuno in casa');
 
 app.get('/api/overview', async () => {
   const st = await backend.status();
@@ -67,8 +68,27 @@ app.get('/api/overview', async () => {
 app.get('/api/live.mjpeg', (_p, _q, _req, _b, res) => {
   if (!engine.liveAllowed()) throw new HttpError(403, 'Diretta disattivata quando c\'è qualcuno in casa');
   if (backend instanceof DemoBackend) { backend.mjpeg(res); return HANDLED; }
-  res.writeHead(302, { Location: `../go2rtc/api/stream.mjpeg?src=${STREAM}` }); res.end();
+  throw new HttpError(404, 'Solo nella demo');
+});
+// foto dalla camera attraverso Home Assistant: strada indipendente da go2rtc, per quando il video non parte
+let livePhoto: Promise<Buffer | null> | null = null;
+app.get('/api/live.jpg', async (_p, _q, _req, _b, res) => {
+  if (!engine.liveAllowed()) throw new HttpError(403, 'Diretta disattivata quando c\'è qualcuno in casa');
+  const entity = engine.camera?.cameraEntity;
+  if (!entity) throw new HttpError(404, 'Nessuna camera');
+  livePhoto ??= home.cameraSnapshot(entity).finally(() => { livePhoto = null; }); // una richiesta alla volta verso la camera
+  const jpg = await livePhoto;
+  if (!jpg?.length) throw new HttpError(502, 'Foto non disponibile');
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpg.length, 'Cache-Control': 'no-store' });
+  res.end(jpg);
   return HANDLED;
+});
+// esito di ogni tentativo di diretta, nel Registro dell'app: serve a capire perché non parte
+app.post('/api/live/report', (_p, _q, _req, b) => {
+  const n = Math.max(1, Math.min(999, Number(b?.attempt) || 1));
+  if (b?.ok) log(`Diretta: video dopo ${(Math.max(0, Number(b.ms) || 0) / 1000).toFixed(1)} s${n > 1 ? ` (tentativo ${n})` : ''}`);
+  else log(`Diretta: tentativo ${n} non riuscito: ${String(b?.error ?? 'motivo sconosciuto').replace(/homekit:\S+/g, 'homekit:…').replace(/\s+/g, ' ').slice(0, 250)}`);
+  return { ok: true };
 });
 
 app.post('/api/snapshot', async (_p, _q, req) => {

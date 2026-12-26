@@ -17,7 +17,7 @@ const fmtMB = b => b < 1024 ** 3 ? `${Math.round(b / 1024 / 1024)} MB` : `${(b /
 const media = rel => `media/${rel}`;
 const DAYS = [[1, 'lun'], [2, 'mar'], [3, 'mer'], [4, 'gio'], [5, 'ven'], [6, 'sab'], [0, 'dom']];
 
-const S = { ov: null, tab: 'diretta', live: false, liveEl: null };
+const S = { ov: null, tab: 'diretta', live: false, player: null, audio: false, resume: false };
 
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => goto(b.dataset.tab)));
 function goto(tab) {
@@ -72,6 +72,7 @@ function renderLive() {
   const dis = o.camera ? '' : 'disabled';
   $('#live-actions').innerHTML = `
     ${S.live ? '<button class="btn" id="stop-live">■ Ferma la diretta</button>' : ''}
+    ${S.live && S.player ? `<button class="btn" id="live-audio" aria-pressed="${S.audio}">${S.audio ? '🔊 Audio acceso' : '🔇 Audio spento'}</button>` : ''}
     <button class="btn" id="snap" ${dis}>📷 Scatta foto</button>
     ${o.recording ? `<button class="btn danger" id="rec-stop">■ Ferma registrazione</button><span class="note">in corso da ${fmtDur(o.recording.started, Date.now())}</span>` : `<button class="btn" id="rec" ${dis}>⏺ Registra 30 secondi</button>`}`;
 
@@ -111,48 +112,55 @@ async function loadRecent() {
   try { const evs = await api('api/events?days=2'); $('#recent').innerHTML = evs.slice(0, 6).map(thumb).join('') || '<p class="note">Nessun evento negli ultimi due giorni.</p>'; } catch { /* */ }
 }
 
+let liveModule;
 async function startLive() {
   const o = S.ov;
   S.live = true;
   const box = $('#player');
-  box.innerHTML = '<div class="overlay"><p>Collegamento alla camera…</p></div>';
-  if (o.live.kind === 'go2rtc') {
+  const last = o.lastSnapshot ? `<img class="still" src="${media(o.lastSnapshot.rel)}" alt="">` : '';
+  box.innerHTML = `${last}<div class="overlay" id="live-msg"><p>Collegamento alla camera…</p></div>`;
+  if (o.live.kind !== 'go2rtc') box.innerHTML = `<img src="api/live.mjpeg?t=${Date.now()}" alt="Diretta">`;
+  else {
     try {
-      await import(new URL('go2rtc/video-stream.js', location.href).href);
-      const v = document.createElement('video-stream');
-      v.mode = 'mse,mp4,mjpeg';
-      v.background = false;
-      v.src = new URL('go2rtc/api/ws?src=camera', location.href).href;
-      box.innerHTML = ''; box.appendChild(v); S.liveEl = v;
-      // se dopo 20 secondi non c'è immagine si prova il formato MJPEG, più lento ma più compatibile
-      setTimeout(() => {
-        if (!S.live || S.liveEl !== v) return;
-        const video = v.querySelector('video');
-        if (video && (video.readyState >= 2 || video.currentTime > 0)) return;
-        const why = v.querySelector('.status')?.textContent?.trim();
-        toast(`Video MSE non arrivato${why ? ` (${why})` : ''}: provo in MJPEG`, true);
-        v.remove(); S.liveEl = null;
-        box.innerHTML = `<img src="api/live.mjpeg?t=${Date.now()}" alt="Diretta" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'overlay',innerHTML:'<p>Anche il video MJPEG non arriva: guarda il Registro di go2rtc in Impostazioni.</p>'}))">`;
-      }, 20_000);
-    } catch (e) { toast(`Lettore go2rtc non caricato (${e.message}): provo in MJPEG`, true); box.innerHTML = `<img src="api/live.mjpeg?t=${Date.now()}" alt="Diretta">`; }
-  } else box.innerHTML = `<img src="api/live.mjpeg?t=${Date.now()}" alt="Diretta">`;
+      liveModule ??= import('./live.js').catch(e => { liveModule = null; throw e; });
+      const { LivePlayer } = await liveModule;
+      if (!S.live || S.player) return; // fermata mentre si caricava
+      S.player = new LivePlayer(box, {
+        url: new URL('go2rtc/api/ws?src=camera', location.href).href, photoUrl: 'api/live.jpg', audio: S.audio,
+        on: {
+          state: (msg, small = false) => { const m = $('#live-msg'); if (!m) return; m.hidden = !msg; m.classList.toggle('small', small); m.innerHTML = msg ? `<p>${esc(msg)}</p>` : ''; if (!msg) $('#player .still')?.remove(); },
+          report: r => { post('api/live/report', r).catch(() => undefined); },
+          audioLost: () => { S.audio = false; toast('Audio non disponibile: continuo con il solo video', true); renderLive(); },
+        },
+      });
+    } catch (e) { S.live = false; toast(`Lettore video non caricato: ${e.message}`, true); }
+  }
   renderLive();
 }
 function stopLive() {
+  S.resume = false;
   if (!S.live) return;
   S.live = false;
-  if (S.liveEl) { try { S.liveEl.remove(); } catch { /* */ } S.liveEl = null; }
+  S.player?.close(); S.player = null;
   const img = $('#player img'); if (img) img.src = '';
   $('#player').innerHTML = '';
   if (S.ov) renderLive();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); });
+// con l'app in secondo piano la diretta si ferma; quando si torna riparte da sola
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { if (S.live) { stopLive(); S.resume = true; } return; }
+  if (!S.resume) return;
+  S.resume = false;
+  await refresh();
+  if (S.tab === 'diretta' && !S.live && S.ov?.live.allowed && S.ov.camera) startLive();
+});
 
 $('#tab-diretta').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b || b.disabled) return;
   try {
     if (b.id === 'start-live') return startLive();
     if (b.id === 'stop-live') return stopLive();
+    if (b.id === 'live-audio') { S.audio = !S.audio; stopLive(); return startLive(); }
     if (b.id === 'snap') { b.disabled = true; toast('Scatto in corso…'); await post('api/snapshot'); toast('Foto salvata'); }
     else if (b.id === 'rec') { await post('api/record'); toast('Registrazione avviata'); }
     else if (b.id === 'rec-stop') { await post('api/record/stop'); toast('Registrazione fermata'); }

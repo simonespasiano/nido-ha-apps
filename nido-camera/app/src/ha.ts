@@ -64,6 +64,7 @@ export class HAHome extends EventEmitter implements Home {
             await this.call({ type: 'subscribe_events', event_type: 'state_changed' });
             this.connected = true;
             this.log('Collegato a Home Assistant');
+            this.emit('connected');
             resolve();
           } catch (e) { reject(e); }
         } else if (msg.type === 'result') {
@@ -99,9 +100,10 @@ export class HAHome extends EventEmitter implements Home {
   all(prefix: string) { return [...this.states.values()].filter(s => s.entity_id.startsWith(prefix)); }
 
   async homekitCameras(): Promise<HKCamera[]> {
-    if (!this.connected) return [];
+    // un errore non è «nessuna camera»: chi chiama deve poter tenere quella che ha già
+    if (!this.connected) throw new Error('Home Assistant non collegato');
     const [entries, devices, entities] = await Promise.all([
-      this.call({ type: 'config_entries/get', domain: 'homekit_controller' }).catch(() => []),
+      this.call({ type: 'config_entries/get', domain: 'homekit_controller' }),
       this.call({ type: 'config/device_registry/list' }),
       this.call({ type: 'config/entity_registry/list' }),
     ]);
@@ -130,7 +132,7 @@ export class HAHome extends EventEmitter implements Home {
 
   async cameraSnapshot(entity: string): Promise<Buffer | null> {
     try {
-      const r = await fetch(`${this.restUrl}/camera_proxy/${entity}`, { headers: { Authorization: `Bearer ${this.token}` } });
+      const r = await fetch(`${this.restUrl}/camera_proxy/${entity}`, { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(12_000) });
       return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
     } catch { return null; }
   }
