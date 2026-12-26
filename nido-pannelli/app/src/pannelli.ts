@@ -9,13 +9,15 @@ import { barraVuota, calcolaBarra, sanitizzaBarra, testoSemplice, type BarraCfg 
 export interface PaginaCfg { id: string; nome: string; icona: string; card: CardCfg[] }
 export interface PannelloCfg { pagine: PaginaCfg[]; barra: BarraCfg }
 
-/** Pagine nella barra in basso del pannello (la sesta voce è Sistema). */
+/** Pagine nel menu del pannello (la sesta voce è Sistema). */
 export const MAX_PAGINE = 5;
 
 export interface PannelloInfo {
   slug: string;          // es. "nido_pannello" (servizi esphome.<slug>_dashboard / _stato)
   nome: string;          // es. "nido-pannello"
   trovato: boolean;      // il pannello espone i servizi in Home Assistant
+  barra: boolean;        // il firmware ha la barra in alto (azione _barra); il Quadrante non ce l'ha
+  notifiche: boolean;    // il firmware mostra l'elenco delle notifiche (azione _notifiche)
   ultimoInvio: number | null;
   ultimaRichiesta: number | null;
   errore: string | null;
@@ -90,7 +92,7 @@ export class Pannelli {
   }
 
   private nuovaInfo(slug: string, trovato: boolean): PannelloInfo {
-    return { slug, nome: slug.replace(/_/g, '-'), trovato, ultimoInvio: null, ultimaRichiesta: null, errore: null };
+    return { slug, nome: slug.replace(/_/g, '-'), trovato, barra: false, notifiche: false, ultimoInvio: null, ultimaRichiesta: null, errore: null };
   }
 
   /** Cerca i pannelli: dispositivi ESPHome che espongono i servizi <slug>_dashboard e <slug>_stato. */
@@ -101,8 +103,12 @@ export class Pannelli {
     const trovati = esp.filter(s => s.endsWith('_dashboard')).map(s => s.slice(0, -'_dashboard'.length))
       .filter(s => esp.includes(`${s}_stato`))
       .filter(s => !this.opts.pannelli.length || this.opts.pannelli.map(p => p.replace(/-/g, '_')).includes(s));
-    for (const i of this.info.values()) i.trovato = trovati.includes(i.slug);
     for (const s of trovati) if (!this.info.has(s)) { this.info.set(s, this.nuovaInfo(s, true)); this.log(`Trovato il pannello ${s.replace(/_/g, '-')}`); }
+    for (const i of this.info.values()) {
+      i.trovato = trovati.includes(i.slug);
+      i.barra = esp.includes(`${i.slug}_barra`);
+      i.notifiche = esp.includes(`${i.slug}_notifiche`);
+    }
   }
 
   elenco() {
@@ -161,11 +167,9 @@ export class Pannelli {
     });
   }
 
-  /** La barra in alto calcolata adesso (anche per l'anteprima dell'editor). */
-  barraOra(barra: BarraCfg) { return calcolaBarra(this.home, barra); }
-
   /** Manda gli indicatori solo se sono cambiati. */
   private async inviaBarra(slug: string) {
+    if (!this.info.get(slug)?.barra) return;
     const json = JSON.stringify(calcolaBarra(this.home, this.config(slug).barra));
     if (this.barraInviata.get(slug) === json) return;
     await this.home.callService('esphome', `${slug}_barra`, { indicatori: json });
@@ -174,6 +178,7 @@ export class Pannelli {
 
   /** Elenco delle notifiche per il pannello (le ultime 10, testo semplice). */
   private async inviaNotifiche(slug: string) {
+    if (!this.info.get(slug)?.notifiche) return;
     const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); };
     const json = JSON.stringify(this.home.notifiche().slice(0, 10).map(n => ({
       id: n.id, t: testoSemplice(n.titolo || 'Notifica', 60), m: testoSemplice(n.messaggio, 140), o: fmt(n.creata),

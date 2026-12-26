@@ -10,6 +10,8 @@ import { Mqtt } from './mqtt.js';
 const BASE = 'nido_tapparelle';
 const AVAIL = `${BASE}/disponibile`;
 const STATE = `${BASE}/stato`;
+/** Scarto in punti percentuali entro cui una tapparella è "nella posizione" dello scenario. */
+const TOLLERANZA = 3;
 const DEVICE = { identifiers: [BASE], name: 'NIDO Tapparelle', manufacturer: 'NIDO', model: 'Gestione tapparelle' };
 
 export class Bridge {
@@ -84,6 +86,19 @@ export class Bridge {
     for (const t of before) if (!this.published.has(t)) this.mqtt.publish(t, '', true);
   }
 
+  /** Scenari per i pannelli a muro: "id|nome|1;id|nome|0", con 1 se le tapparelle sono già in quelle posizioni. */
+  private scenari(views: ReturnType<Engine['views']>) {
+    const pos = new Map(views.map(v => [v.id, v.position]));
+    return this.e.scenes.map(sc => {
+      const voci = Object.entries(sc.positions);
+      const attivo = voci.length > 0 && voci.every(([id, p]) => {
+        const ora = pos.get(id);
+        return ora != null && Math.abs(ora - p) <= TOLLERANZA;
+      });
+      return `${sc.id}|${sc.name.replace(/[|;]/g, ' ').trim()}|${attivo ? 1 : 0}`;
+    }).join(';');
+  }
+
   private payload() {
     const ov = this.e.overview();
     const views = this.e.views();
@@ -100,6 +115,7 @@ export class Bridge {
         vento_forte: ov.storm.wind, pioggia: ov.storm.rain,
         aperte: views.filter(v => (v.position ?? 0) >= 95).length, chiuse: views.filter(v => (v.position ?? 100) <= 5).length,
         protette_dal_sole: views.filter(v => v.protect).length,
+        scenari: this.scenari(views),
       },
     };
   }

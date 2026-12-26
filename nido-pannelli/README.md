@@ -5,7 +5,7 @@ visuale con anteprima a grandezza reale, senza ricompilare il firmware.
 
 - Card per luci, prese, interruttori, clima, tapparelle, sensori, script, scene e pulsanti
 - Icona, colore e larghezza per ogni card; fino a 5 pagine ordinabili, più le pagine NIDO pronte
-- Barra in alto con indicatori a scelta (notifiche con fumetto e numero, aggiornamenti, aperture, Raspberry caldo…)
+- Anteprima fedele all'interfaccia Quadrante del pannello, menu compreso
 - Stati sempre aggiornati sul pannello, testi in italiano
 - Più pannelli, trovati da soli
 

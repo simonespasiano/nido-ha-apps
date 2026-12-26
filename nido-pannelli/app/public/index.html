@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NIDO Pannelli</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="pannelli.css">
 </head>
@@ -28,7 +29,7 @@
       <div class="col-sx">
         <section class="card" aria-labelledby="t-pagine">
           <div class="card-head"><h2 id="t-pagine">Pagine</h2><button class="btn small" id="btn-pagina" type="button">+ Pagina</button></div>
-          <p class="note">Le prime 5 sono le voci della barra in basso; la sesta è sempre Sistema.</p>
+          <p class="note">Sono i cerchi del menu, che si apre toccando il centro della pagina Casa. Clima, tapparelle, pappa e camera ci sono già sul pannello.</p>
           <ol id="lista-pagine" class="lista"></ol>
           <div id="pagina-edit" class="f-sec" hidden>
             <h3>Pagina selezionata</h3>
@@ -43,7 +44,7 @@
           <button class="btn small" id="btn-pronte" type="button">Usa le pagine NIDO pronte…</button>
         </section>
 
-        <section class="card" aria-labelledby="t-barra">
+        <section class="card" aria-labelledby="t-barra" id="sez-barra" hidden>
           <div class="card-head"><h2 id="t-barra">Barra in alto</h2></div>
           <div class="f-row">
             <label><input type="checkbox" id="b-wifi"> Wi-Fi</label>
@@ -72,7 +73,7 @@
         </div>
         <div class="sotto-anteprima">
           <button class="btn primary" id="btn-card" type="button">+ Aggiungi card</button>
-          <p class="note">Tocca una card, una voce in basso o un indicatore in alto per modificarli.</p>
+          <p class="note">Tocca una card o il nome di una pagina per modificarli. Il cerchio con la casa mostra il menu.</p>
         </div>
       </section>
 
