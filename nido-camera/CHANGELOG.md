@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- **Diretta più affidabile**: se il collegamento dà errore, non parte o l'immagine si blocca, l'app riprova da sola. Prima il lettore restava fermo
+- Se il video continua a non arrivare si vedono le foto della camera, aggiornate ogni pochi secondi, finché il video torna. Sostituiscono il ripiego MJPEG
+- La diretta parte senza audio, così la conversione dell'audio non può ritardarla o impedirla: si accende con il pulsante **Audio**
+- Quando torni all'app dopo averla messa in secondo piano la diretta riparte da sola
+- Un riavvio di Home Assistant non fa più perdere la camera e non ferma la diretta
+- go2rtc 1.10.0 e nuovo lettore video, più fluido. La nuova versione chiede alla camera un video più leggero (1920 invece di 4096 kbit/s), anche per le registrazioni
+- Porta UDP propria per il video HomeKit (18985)
+- Il Registro dell'app annota ogni tentativo di diretta: dopo quanti secondi è partita, o perché non è riuscita
+- Sicurezza: dall'app non si raggiunge più l'API completa di go2rtc, solo il video della diretta
+
 ## 0.2.0
 
 - **Plancia NIDO Camera**: all'avvio l'app crea la plancia *NIDO Camera* con l'app a tutto schermo. Si può scegliere come **pagina iniziale** di Home Assistant e riordinare come le altre plance; l'accesso resta protetto come nel pannello laterale. Si disattiva con la nuova opzione `plancia`

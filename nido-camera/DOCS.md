@@ -17,7 +17,10 @@ La camera nel riquadro di Home Assistant può restare grigia: è normale, perch�
 ## Diretta e foto
 
 - **Avvia la diretta** apre il video nel pannello (MSE via WebSocket). Con HomeKit il primo fotogramma arriva dopo qualche secondo.
-  La diretta si ferma quando cambi scheda o chiudi la pagina.
+  Parte senza audio: si accende con il pulsante **Audio**.
+  La diretta si ferma quando cambi scheda o chiudi la pagina; se metti l'app in secondo piano riparte al ritorno.
+  Se il video non parte o si blocca l'app riprova da sola, e intanto mostra le foto della camera.
+  Se succede spesso, il motivo di ogni tentativo è in **Impostazioni → Diario → Registro dell'app**, alle righe *Diretta*.
 - **Scatta foto** salva un'immagine.
 - **Registra 30 secondi** salva una clip a mano.
 

@@ -1,5 +1,5 @@
-import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
-import { connect } from 'node:net';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { connect, type Socket } from 'node:net';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -18,14 +18,14 @@ export const HANDLED = Symbol('handled');
 /** Server HTTP minimale: rotte JSON, file statici, file con Range (video) e proxy verso go2rtc. */
 export class MiniServer {
   private routes: { method: string; parts: string[]; handler: Handler }[] = [];
-  private proxies: { prefix: string; port: number; guard?: () => string | null }[] = [];
+  private proxies: { path: string; port: number; target: string; guard?: () => string | null }[] = [];
 
   constructor(private publicDir: string) {}
 
   get(path: string, handler: Handler) { this.routes.push({ method: 'GET', parts: path.split('/').filter(Boolean), handler }); }
   post(path: string, handler: Handler) { this.routes.push({ method: 'POST', parts: path.split('/').filter(Boolean), handler }); }
-  /** Inoltra /prefix/* a 127.0.0.1:port/* (anche WebSocket). */
-  proxy(prefix: string, port: number, guard?: () => string | null) { this.proxies.push({ prefix, port, guard }); }
+  /** Inoltra il WebSocket `path` a 127.0.0.1:port, sempre e solo sull'indirizzo `target`. */
+  proxyWs(path: string, port: number, target: string, guard?: () => string | null) { this.proxies.push({ path, port, target, guard }); }
 
   private match(method: string, pathname: string) {
     const parts = pathname.split('/').filter(Boolean);
@@ -46,31 +46,10 @@ export class MiniServer {
     } catch { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Non trovato'); }
   }
 
-  private findProxy(pathname: string) {
-    return this.proxies.find(p => pathname === p.prefix || pathname.startsWith(p.prefix + '/'));
-  }
-
-  private forward(req: IncomingMessage, res: ServerResponse, p: { prefix: string; port: number }) {
-    const path = (req.url ?? '/').slice(p.prefix.length) || '/';
-    const up = httpRequest({ host: '127.0.0.1', port: p.port, path, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${p.port}` } }, r => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
-    });
-    up.on('error', () => { if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('go2rtc non raggiungibile'); });
-    req.pipe(up);
-    res.on('close', () => up.destroy());
-  }
-
   listen(port: number) {
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const method = req.method ?? 'GET';
-      const px = this.findProxy(url.pathname);
-      if (px) {
-        const denied = px.guard?.();
-        if (denied) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(denied); return; }
-        return this.forward(req, res, px);
-      }
       if (method !== 'GET' && method !== 'POST') { res.writeHead(405); res.end(); return; }
       const m = this.match(method, url.pathname);
       if (!m) {
@@ -99,15 +78,17 @@ export class MiniServer {
     // WebSocket della diretta: si inoltra il socket così com'è
     server.on('upgrade', (req, sock, head) => {
       const url = new URL(req.url ?? '/', 'http://localhost');
-      const p = this.findProxy(url.pathname);
+      const p = this.proxies.find(x => x.path === url.pathname);
       if (!p || p.guard?.()) { sock.destroy(); return; }
       const up = connect(p.port, '127.0.0.1', () => {
-        const path = (req.url ?? '/').slice(p.prefix.length) || '/';
         const headers = Object.entries(req.headers).filter(([k]) => k !== 'host').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`);
-        up.write(`${req.method} ${path} HTTP/1.1\r\nhost: 127.0.0.1:${p.port}\r\n${headers.join('\r\n')}\r\n\r\n`);
+        up.write(`GET ${p.target} HTTP/1.1\r\nhost: 127.0.0.1:${p.port}\r\n${headers.join('\r\n')}\r\n\r\n`);
         if (head?.length) up.write(head);
         up.pipe(sock); sock.pipe(up);
       });
+      const raw = sock as Socket;
+      raw.setNoDelay(true); up.setNoDelay(true);
+      raw.setKeepAlive(true, 15_000); // un telefono sparito dalla rete non deve tenere occupata la camera
       const close = () => { up.destroy(); sock.destroy(); };
       up.on('error', close); sock.on('error', close); up.on('close', close); sock.on('close', close);
     });

@@ -69,12 +69,16 @@ export class Engine extends EventEmitter {
     home.on('state', (id: string, ns: any) => this.onState(id, ns?.state));
     // finché un sensore resta attivo la clip continua (fino alla durata massima)
     setInterval(() => { if (this.recorder.busy && this.anyTriggerOn()) this.recorder.extend(this.opts.clip_dopo_movimento_secondi); }, 1000);
+    home.on('connected', () => void this.discover().catch(() => undefined));
     setInterval(() => this.prune(), 3600_000);
     setTimeout(() => this.prune(), 60_000);
   }
 
   async discover() {
-    this.cameras = await this.home.homekitCameras().catch(() => []);
+    let found: HKCamera[];
+    // se Home Assistant non risponde (per esempio si sta riavviando) si tiene la camera nota: toglierla fermerebbe go2rtc e la diretta
+    try { found = await this.home.homekitCameras(); } catch { return; }
+    this.cameras = found;
     const want = this.opts.camera;
     const cam = (want ? this.cameras.find(c => c.title === want || c.deviceName === want || c.cameraEntity === want) : undefined) ?? this.cameras[0] ?? null;
     if (want && !cam) this.log(`Camera «${want}» non trovata fra gli abbinamenti HomeKit di Home Assistant`);

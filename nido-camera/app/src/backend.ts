@@ -11,6 +11,8 @@ import type { ServerResponse } from 'node:http';
 export const STREAM = 'camera';
 // porte non standard: con la rete dell'host non devono scontrarsi con il go2rtc interno di Home Assistant
 export const GO2RTC_API_PORT = 18984;
+// porta UDP su cui la camera HomeKit manda il video: propria, perché quella predefinita (8443) può essere di un altro go2rtc
+const SRTP_PORT = 18985;
 const API = `http://127.0.0.1:${GO2RTC_API_PORT}`;
 
 export interface BackendStatus { kind: 'go2rtc' | 'demo'; running: boolean; source: string | null; active: boolean; consumers: number; error: string | null }
@@ -47,6 +49,8 @@ export class Go2rtcBackend implements Backend {
   private source: string | null = null;
   private lastError: string | null = null;
   private restarts = 0;
+  private startedAt = 0;
+  private reloading = false;
   private stopped = false;
   private logLines: string[] = [];
 
@@ -55,7 +59,7 @@ export class Go2rtcBackend implements Backend {
   setSource(title: string | null) {
     if (title === this.source) return;
     this.source = title;
-    if (this.proc) { this.writeConfig(); this.proc.kill(); } // si riavvia con la nuova configurazione
+    if (this.proc) { this.writeConfig(); this.reloading = true; this.proc.kill(); } // si riavvia con la nuova configurazione
   }
 
   private writeConfig() {
@@ -64,6 +68,7 @@ export class Go2rtcBackend implements Backend {
       'api:', `  listen: "127.0.0.1:${GO2RTC_API_PORT}"`, '  origin: "*"',
       'rtsp:', '  listen: ":8554"',
       'webrtc:', '  listen: ""',
+      'srtp:', `  listen: ":${SRTP_PORT}"`,
       'log:', `  level: ${this.debug ? 'debug' : 'info'}`,
       'hass:', `  config: ${q(this.haConfigDir)}`,
       'streams:',
@@ -79,6 +84,7 @@ export class Go2rtcBackend implements Backend {
     this.writeConfig();
     const p = spawn(this.bin, ['-config', `${this.dataDir}/go2rtc.yaml`], { stdio: ['ignore', 'pipe', 'pipe'] });
     this.proc = p;
+    this.startedAt = Date.now();
     const onLine = (d: Buffer) => {
       for (const line of d.toString().split('\n').filter(Boolean)) {
         this.logLines.push(line); if (this.logLines.length > 200) this.logLines.shift();
@@ -91,9 +97,11 @@ export class Go2rtcBackend implements Backend {
     p.on('exit', code => {
       this.proc = undefined;
       if (this.stopped) return;
+      if (this.reloading) { this.reloading = false; setTimeout(() => this.start(), 300); return; } // riavvio voluto (nuova camera)
+      if (Date.now() - this.startedAt > 60_000) this.restarts = 0; // l'attesa cresce solo se cade di continuo
       this.restarts++;
       const wait = Math.min(60_000, 2000 * this.restarts);
-      if (code) this.log(`go2rtc terminato (codice ${code}), riavvio tra ${wait / 1000} s`);
+      this.log(`go2rtc terminato (${code == null ? 'segnale' : `codice ${code}`}), riavvio tra ${wait / 1000} s`);
       setTimeout(() => this.start(), wait);
     });
   }
@@ -110,6 +118,8 @@ export class Go2rtcBackend implements Backend {
       const s = j?.[STREAM];
       base.active = !!s?.producers?.some((p: any) => p.medias?.length || p.receivers?.length || p.state === 'open' || p.remote_addr);
       base.consumers = s?.consumers?.length ?? 0;
+      // il video arriva: l'errore di prima è superato
+      if (s?.producers?.some((p: any) => p.bytes_recv > 0)) base.error = this.lastError = null;
     } catch { base.running = false; }
     return base;
   }
