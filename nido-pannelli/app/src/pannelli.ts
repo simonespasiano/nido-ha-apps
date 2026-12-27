@@ -3,10 +3,10 @@ import type { Home } from './home.js';
 import type { Store } from './db.js';
 import type { Options } from './config.js';
 import { ICONE } from './icone.js';
-import { COLORI, coloreAttuale, vista, type CardCfg, type TipoCard } from './formato.js';
+import { COLORI, COLORI_PAGINE, SFONDI, coloreAttuale, eScenario, maxPulsanti, nomeScenario, vista, type CardCfg, type PulsanteCfg, type TipoCard } from './formato.js';
 import { barraVuota, calcolaBarra, sanitizzaBarra, testoSemplice, type BarraCfg } from './barra.js';
 
-export interface PaginaCfg { id: string; nome: string; icona: string; card: CardCfg[] }
+export interface PaginaCfg { id: string; nome: string; icona: string; colore: string; card: CardCfg[] }
 export interface PannelloCfg { pagine: PaginaCfg[]; barra: BarraCfg }
 
 /** Pagine nel menu del pannello (la sesta voce è Sistema). */
@@ -25,7 +25,8 @@ export interface PannelloInfo {
 
 /** Valore numerico "assente" per il pannello (il firmware lo legge come NaN). */
 const NESSUN_NUMERO = -9999;
-const TIPI: TipoCard[] = ['interruttore', 'pulsante', 'sensore', 'tapparella', 'clima'];
+const TIPI: TipoCard[] = ['interruttore', 'pulsante', 'sensore', 'tapparella', 'clima', 'scenari'];
+const ENTITA = /^[a-z_]+\.[a-z0-9_]+$/, AZIONE = /^[a-z_]+\.[a-z_]+$/;
 const vuoto = (): PannelloCfg => ({ pagine: [], barra: barraVuota() });
 
 const idCasuale = () => Math.random().toString(36).slice(2, 10);
@@ -34,6 +35,12 @@ const testo = (v: unknown, max: number, def = '') => String(v ?? def).replace(/[
 /** Controlla e ripulisce una configurazione arrivata dall'editor. */
 export function sanitizza(raw: any): PannelloCfg {
   const pagine: PaginaCfg[] = [];
+  const pulsanti = (c: any): PulsanteCfg[] => (Array.isArray(c?.pulsanti) ? c.pulsanti : [])
+    .filter((b: any) => ENTITA.test(String(b?.entita)) && AZIONE.test(String(b?.azione))).slice(0, maxPulsanti(!!c?.largo))
+    .map((b: any) => ({
+      nome: testo(b.nome, 24, 'Scenario'), icona: ICONE[b.icona] ? String(b.icona) : 'play', colore: coloreAttuale(String(b.colore), COLORI[0]),
+      azione: String(b.azione).slice(0, 60), entita: String(b.entita).slice(0, 120),
+    }));
   for (const p of Array.isArray(raw?.pagine) ? raw.pagine.slice(0, MAX_PAGINE) : []) {
     const card: CardCfg[] = [];
     for (const c of Array.isArray(p?.card) ? p.card.slice(0, 40) : []) {
@@ -47,9 +54,11 @@ export function sanitizza(raw: any): PannelloCfg {
         icona: ICONE[c?.icona] ? String(c.icona) : 'help-circle', colore,
         azione: /^[a-z_]+\.[a-z_]+$/.test(azione) ? azione : '', largo: !!c?.largo,
         passo: [0.1, 0.5, 1].includes(Number(c?.passo)) ? Number(c.passo) : 0.5,
+        ...(tipo === 'scenari' ? { pulsanti: pulsanti(c) } : {}),
       });
     }
-    pagine.push({ id: testo(p?.id, 20) || idCasuale(), nome: testo(p?.nome, 24, 'Pagina'), icona: ICONE[p?.icona] ? String(p.icona) : 'view-dashboard', card });
+    pagine.push({ id: testo(p?.id, 20) || idCasuale(), nome: testo(p?.nome, 24, 'Pagina'), icona: ICONE[p?.icona] ? String(p.icona) : 'view-dashboard',
+      colore: coloreAttuale(String(p?.colore), COLORI_PAGINE[pagine.length % COLORI_PAGINE.length]), card });
   }
   return { pagine, barra: sanitizzaBarra(raw?.barra ?? {}) };
 }
@@ -60,16 +69,29 @@ export function perIlPannello(cfg: PannelloCfg): string {
     v: 2,
     barra: { wifi: cfg.barra.wifi, batteria: cfg.barra.batteria },
     pagine: cfg.pagine.map(p => ({
-      nome: p.nome, icona: ICONE[p.icona] ?? ICONE['view-dashboard'],
+      nome: p.nome, icona: ICONE[p.icona] ?? ICONE['view-dashboard'], colore: p.colore, sfondo: SFONDI[p.colore] ?? SFONDI['38BDF8'],
       card: p.card.map(c => {
         const o: Record<string, unknown> = { tipo: c.tipo, entita: c.entita, nome: c.nome, icona: ICONE[c.icona] ?? ICONE['help-circle'], colore: c.colore };
         if (c.azione) o.azione = c.azione;
         if (c.largo) o.largo = true;
         if (c.tipo === 'clima') o.passo = c.passo;
+        if (c.tipo === 'scenari') o.pulsanti = (c.pulsanti ?? []).map(b => ({ ...b, icona: ICONE[b.icona] ?? ICONE.play }));
         return o;
       }),
     })),
   });
+}
+
+const MODALITA = ['select.nido_tapparelle_modalita', 'sensor.nido_tapparelle_modalita'];
+
+/** Come `vista`, ma un pulsante di NIDO Tapparelle risulta attivo quando il suo scenario è in atto. */
+export function vistaIn(home: Home, entita: string) {
+  const s = home.get(entita), v = vista(s);
+  if (!s || !eScenario(entita)) return v;
+  const elenco = MODALITA.map(m => home.get(m)?.attributes?.scenari).find(x => typeof x === 'string' && x) as string | undefined;
+  const nome = nomeScenario(s).toLowerCase();
+  const attivo = !!elenco?.split(';').some(x => { const p = x.split('|'); return p.length >= 3 && p.at(-1) === '1' && p[1].toLowerCase() === nome; });
+  return { ...v, attivo };
 }
 
 export class Pannelli {
@@ -129,7 +151,7 @@ export class Pannelli {
   }
 
   private entitaDi(slug: string) {
-    return new Set(this.config(slug).pagine.flatMap(p => p.card.map(c => c.entita)));
+    return new Set(this.config(slug).pagine.flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])));
   }
 
   /** Manda al pannello configurazione e stati di tutte le entità usate. */
@@ -161,7 +183,7 @@ export class Pannelli {
   }
 
   private async inviaStato(slug: string, entita: string) {
-    const v = vista(this.home.get(entita));
+    const v = vistaIn(this.home, entita);
     await this.home.callService('esphome', `${slug}_stato`, {
       entita, testo: v.testo, sotto: v.sotto, attivo: v.attivo, numero: v.numero ?? NESSUN_NUMERO,
     });
@@ -211,6 +233,11 @@ export class Pannelli {
 
   /** Un'entità è cambiata: aggiorna i pannelli che la mostrano (raggruppando i cambi ravvicinati). */
   cambiata(entita: string) {
+    // gli scenari in atto stanno negli attributi della modalità: se cambia, si aggiornano i loro pulsanti
+    if (MODALITA.includes(entita)) {
+      const usate = new Set([...this.cfg.keys()].flatMap(s => [...this.entitaDi(s)]).filter(eScenario));
+      for (const e of usate) this.cambiata(e);
+    }
     this.aggiornaBarre();
     for (const slug of this.cfg.keys()) {
       if (!this.info.get(slug)?.trovato || !this.entitaDi(slug).has(entita)) continue;

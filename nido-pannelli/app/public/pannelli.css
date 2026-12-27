@@ -30,37 +30,46 @@
 /* Il pannello: 480×480 come la Waveshare 4B, ridotto se lo spazio non basta */
 .device { --s: 1; width: calc(480px * var(--s)); height: calc(480px * var(--s)); padding: 0; border-radius: calc(26px * var(--s));
   background: #1e293b; box-shadow: 0 0 0 calc(14px * var(--s)) #334155, 0 10px 30px rgba(0, 0, 0, .25); margin: 14px auto; }
-.schermo { width: 480px; height: 480px; transform: scale(var(--s)); transform-origin: 0 0; background: #070C18; color: #F1F5F9;
+.schermo { width: 480px; height: 480px; transform: scale(var(--s)); transform-origin: 0 0; background: #1C2B6B; color: #F8FAFC;
   border-radius: 18px; overflow: hidden; position: relative; font: 400 17px/1.25 Lexend, system-ui, sans-serif; }
-.p-tondo { position: absolute; left: 12px; top: 8px; width: 68px; height: 68px; border: 0; border-radius: 50%; padding: 0; background: #18233A; color: #F1F5F9;
+.p-tondo { position: absolute; left: 12px; top: 8px; width: 68px; height: 68px; border: 0; border-radius: 50%; padding: 0; background: rgba(255, 255, 255, .14); color: #F8FAFC;
   display: flex; align-items: center; justify-content: center; font-size: 32px; cursor: pointer; }
 .p-tondo.centro { left: 206px; top: 220px; }
 .p-schede { position: absolute; left: 92px; top: 8px; right: 0; height: 68px; padding-right: 16px; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .p-schede::-webkit-scrollbar { display: none; }
-.p-schede button { flex: none; height: 38px; border: 0; border-radius: 19px; padding: 0 14px 0 12px; display: inline-flex; align-items: center; gap: 6px; background: #24324F; color: #F1F5F9; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
-.p-schede button.on { background: #38BDF8; color: #06202E; }
+.p-schede button { flex: none; height: 38px; border: 0; border-radius: 19px; padding: 0 14px 0 12px; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .14); color: #F8FAFC; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
+.p-schede button.on { color: #0B1730; }
 .p-schede .mdi { font-size: 24px; line-height: 1; }
-.p-voce { position: absolute; width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 8px 7px 0; background: #18233A; color: #F1F5F9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
+.p-voce { position: absolute; width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 8px 7px 0; color: #0B1730; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
 .p-voce:disabled { cursor: default; }
 .p-voce.lunga { font-size: 14px; }
 .p-voce span { max-width: 98px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-voce .mdi { font-size: 24px; line-height: 1; }
-.p-stato { position: absolute; left: 0; right: 0; top: 180px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #94A3B8; font-size: 14px; }
+.p-stato { position: absolute; left: 0; right: 0; top: 180px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #D3DDF0; font-size: 14px; }
 .p-stato .mdi { font-size: 22px; line-height: 1; }
 .p-griglia { position: absolute; top: 84px; left: 0; right: 0; height: 396px; overflow-y: auto; scrollbar-width: thin; }
 .p-griglia-in { position: relative; }
-.p-card { position: absolute; height: 110px; border-radius: 14px; background: #18233A; cursor: pointer; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
-.p-card.attiva { background: #24324F; }
-.p-card.sel { outline: 3px solid #F1F5F9; outline-offset: 2px; }
-.p-card .ic { position: absolute; left: 12px; top: 8px; font-size: 24px; line-height: 1; }
-.p-card .nm { position: absolute; left: 44px; top: 12px; right: 14px; font: 400 14px Lexend, system-ui, sans-serif; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-card .tx { position: absolute; left: 14px; top: 36px; right: 14px; font: 500 22px Lexend, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-card .so { position: absolute; left: 14px; top: 78px; right: 14px; font: 400 14px Lexend, system-ui, sans-serif; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-card.clima .so { color: #38BDF8; right: 102px; }
-.p-card .bt { position: absolute; top: 62px; height: 38px; border-radius: 10px; background: #33456B; display: flex; align-items: center; justify-content: center; font-size: 24px; }
-.p-card.tapparella .tx { top: 34px; }
-.p-card.tapparella .bt { top: 64px; }
-.p-vuoto { position: absolute; top: 190px; left: 50px; right: 50px; text-align: center; color: #94A3B8; font-size: 18px; }
+.p-card { position: absolute; height: 110px; border-radius: 16px; background: rgba(255, 255, 255, .14); cursor: pointer; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
+.p-card.piena { background: var(--c); color: #0B1730; }
+.p-card.sel { outline: 3px solid #fff; outline-offset: 2px; }
+.p-card .ic { position: absolute; left: 10px; top: 6px; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; line-height: 1; background: rgba(255, 255, 255, .25); }
+.p-card .ic.col { background: var(--c); color: #0B1730; }
+.p-card.piena .ic { background: #0B1730; color: var(--c); }
+.p-card .nm { position: absolute; left: 50px; top: 14px; right: 12px; font: 400 14px Lexend, system-ui, sans-serif; color: #D3DDF0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-card .tx { position: absolute; left: 14px; top: 44px; right: 14px; font: 500 22px Lexend, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-card .so { position: absolute; left: 14px; top: 80px; right: 14px; font: 400 14px Lexend, system-ui, sans-serif; color: #D3DDF0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-card.piena .nm, .p-card.piena .so { color: #0B1730; }
+.p-card.clima .so { color: var(--c); right: 102px; }
+.p-card .bt { position: absolute; top: 64px; height: 38px; border-radius: 10px; background: rgba(255, 255, 255, .25); display: flex; align-items: center; justify-content: center; font-size: 24px; }
+.p-card.tapparella .tx { top: 38px; }
+.p-card.tapparella .bt { top: 67px; height: 36px; }
+.p-card.scenari .tx { top: 14px; left: 280px; right: 12px; text-align: right; font: 400 14px Lexend, system-ui, sans-serif; }
+.p-card.scenari.larga .nm { right: 178px; }
+.p-card .pu { position: absolute; top: 44px; height: 58px; border-radius: 12px; color: #0B1730; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box; border: 0 solid #fff; }
+.p-card .pu.on { border-width: 3px; }
+.p-card .pu .mdi { font-size: 24px; line-height: 1; }
+.p-card .pu b { font: 400 14px Lexend, system-ui, sans-serif; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-vuoto { position: absolute; top: 190px; left: 50px; right: 50px; text-align: center; color: #D3DDF0; font-size: 18px; }
 
 .ent-lista { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; margin-top: 8px; }
 .ent-lista h4 { margin: 10px 0 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
@@ -85,3 +94,10 @@
 .fw-stato p { margin: 0 0 8px; }
 .fw-stato small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* pulsanti della card "scenari" */
+.puls-lista { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.puls { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.puls-riga { display: flex; gap: 8px; align-items: center; }
+.puls-riga input { flex: 1; min-width: 0; }
+.puls-riga .mdi { font-size: 20px; }

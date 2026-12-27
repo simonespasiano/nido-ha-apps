@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- **Card Scenari**: più pulsanti nella stessa card, 2 in mezza riga e 4 a riga intera. Ogni pulsante ha nome, icona, colore e comando propri: scenari, scene, script, o Apri e Chiudi di una tapparella
+- **Scenari di ogni tapparella**: un pulsante crea la pagina con una card per tapparella e due scenari ciascuna
+- Lo scenario in atto ha il bordo bianco
+- **Nuovi colori**: ogni pagina ha il suo, con il fondo intonato; pulsanti e luci accese sono pieni di colore. Le pagine già salvate ne ricevono uno da sole, e si può cambiare
+- I pulsanti degli scenari propongono un nome breve ("Giorno" invece di "NIDO Tapparelle Scenario Giorno") con icona e colore adatti
+- Nuovo colore arancio
+- Serve il firmware nido-pannello aggiornato: con quello vecchio la card Scenari si vede, ma senza pulsanti
+
 ## 0.4.0
 
 - **Anteprima uguale al nuovo pannello**: l'editor segue l'interfaccia *Quadrante* del firmware, con i nomi delle pagine in alto, il menu a cerchi e gli stessi colori e caratteri
