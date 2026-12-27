@@ -3,7 +3,12 @@ import type { HAState } from './home.js';
 
 export interface Vista { testo: string; sotto: string; attivo: boolean; numero: number | null }
 
-export type TipoCard = 'interruttore' | 'pulsante' | 'sensore' | 'tapparella' | 'clima';
+export type TipoCard = 'interruttore' | 'pulsante' | 'sensore' | 'tapparella' | 'clima' | 'scenari';
+
+/** Un pulsante dentro la card "scenari". */
+export interface PulsanteCfg { nome: string; icona: string; colore: string; azione: string; entita: string }
+/** Quanti pulsanti stanno in una card: mezza riga o riga intera. */
+export const maxPulsanti = (largo: boolean) => (largo ? 4 : 2);
 
 export interface CardCfg {
   id: string;
@@ -15,9 +20,18 @@ export interface CardCfg {
   azione: string;  // es. "light.toggle"
   largo: boolean;
   passo: number;
+  pulsanti?: PulsanteCfg[]; // solo per il tipo "scenari"
 }
 
-export const COLORI = ['38BDF8', 'FACC15', '34D399', 'F87171', 'A78BFA', 'F472B6', '2DD4BF', '94A3B8'];
+export const COLORI = ['38BDF8', '2DD4BF', '34D399', 'FACC15', 'FB923C', 'F87171', 'F472B6', 'A78BFA', '94A3B8'];
+
+/** Fondo della pagina per ogni colore: scelti a mano, perché scurire il giallo darebbe un verde oliva. */
+export const SFONDI: Record<string, string> = {
+  '38BDF8': '1C2B6B', '2DD4BF': '0E4A5C', '34D399': '12504A', FACC15: '63301C', FB923C: '4A2145',
+  F87171: '5A2136', F472B6: '571E55', A78BFA: '38276F', '94A3B8': '27405E',
+};
+/** Colori proposti alle pagine nell'ordine in cui si creano. */
+export const COLORI_PAGINE = ['2DD4BF', 'FACC15', 'A78BFA', '38BDF8', 'F472B6'];
 
 /** Colori della vecchia palette (ambra e grigi caldi) portati su quella nuova: le pagine salvate si aggiornano da sole. */
 const VECCHI: Record<string, string> = { F5A524: 'FACC15', '38BDF8': '38BDF8', A3A9B5: '94A3B8', F2F3F5: 'F1F5F9' };
@@ -138,6 +152,26 @@ export function vista(s: HAState | undefined): Vista {
   return { testo: st, sotto: '', attivo: st === 'on', numero: null };
 }
 
+/** Il nome dello scenario senza quello dell'app: sul pannello c'è poco spazio. */
+export const nomeScenario = (s: HAState) => String(s.attributes?.friendly_name ?? s.entity_id).replace(/^NIDO Tapparelle\s+/i, '').replace(/^Scenario\s+/i, '');
+export const eScenario = (entita: string) => /^button\.nido_tapparelle_scenario_/.test(entita);
+
+const ASPETTO_SCENARIO: [RegExp, string, string][] = [
+  [/notte|dorm|nanna|buio|sera|chius/i, 'weather-night', 'A78BFA'],
+  [/giorno|mattin|alba|svegli|apert|apri/i, 'white-balance-sunny', 'FACC15'],
+  [/film|tv|cinema/i, 'television', 'F472B6'],
+  [/sole|ombra|caldo|estate/i, 'weather-partly-cloudy', 'FB923C'],
+  [/privacy|fuori|vacanz|via/i, 'lock', 'F87171'],
+];
+const COLORI_LIBERI = ['38BDF8', '34D399', 'FB923C', 'F472B6'];
+
+/** Pulsante proposto per un'entità, con icona e colore dedotti dal nome dello scenario. */
+export function pulsanteProposto(s: HAState, posizione = 0): PulsanteCfg {
+  const p = proposta(s), nome = nomeScenario(s);
+  const a = eScenario(s.entity_id) || /^(scene|script)\./.test(s.entity_id) ? ASPETTO_SCENARIO.find(x => x[0].test(nome)) : undefined;
+  return { nome, entita: s.entity_id, azione: p.azione || azioniPossibili(s.entity_id)[0] || '', icona: a?.[1] ?? p.icona, colore: a?.[2] ?? COLORI_LIBERI[posizione % COLORI_LIBERI.length] };
+}
+
 /** Card proposta per un'entità: tipo, azione, icona e colore secondo dominio e classe. */
 export function proposta(s: HAState): Omit<CardCfg, 'id'> {
   const d = s.entity_id.split('.')[0];
@@ -150,11 +184,14 @@ export function proposta(s: HAState): Omit<CardCfg, 'id'> {
     case 'input_boolean': return { ...base, tipo: 'interruttore', azione: 'input_boolean.toggle', icona: 'toggle-switch', colore: '38BDF8' };
     case 'fan': return { ...base, tipo: 'interruttore', azione: 'fan.toggle', icona: 'fan', colore: '2DD4BF' };
     case 'automation': return { ...base, tipo: 'interruttore', azione: 'automation.toggle', icona: 'script-text', colore: 'A78BFA' };
-    case 'cover': return { ...base, tipo: 'tapparella', azione: '', icona: dc === 'garage' ? 'garage' : dc === 'curtain' ? 'curtains' : 'window-shutter', colore: '38BDF8' };
-    case 'climate': return { ...base, tipo: 'clima', azione: 'climate.set_temperature', icona: 'radiator', colore: 'FACC15' };
+    case 'cover': return { ...base, tipo: 'tapparella', azione: '', icona: dc === 'garage' ? 'garage' : dc === 'curtain' ? 'curtains' : 'window-shutter', colore: '2DD4BF' };
+    case 'climate': return { ...base, tipo: 'clima', azione: 'climate.set_temperature', icona: 'radiator', colore: 'FB923C' };
     case 'script': return { ...base, tipo: 'pulsante', azione: 'script.turn_on', icona: 'script-text', colore: 'A78BFA' };
     case 'scene': return { ...base, tipo: 'pulsante', azione: 'scene.turn_on', icona: 'palette', colore: 'F472B6' };
-    case 'button': return { ...base, tipo: 'pulsante', azione: 'button.press', icona: 'play', colore: '34D399' };
+    case 'button': {
+      const sc = eScenario(s.entity_id) ? ASPETTO_SCENARIO.find(x => x[0].test(nomeScenario(s))) : undefined;
+      return { ...base, nome: eScenario(s.entity_id) ? nomeScenario(s) : nome, tipo: 'pulsante', azione: 'button.press', icona: sc?.[1] ?? 'play', colore: sc?.[2] ?? '34D399' };
+    }
     case 'input_button': return { ...base, tipo: 'pulsante', azione: 'input_button.press', icona: 'play', colore: '34D399' };
     case 'lock': return { ...base, tipo: 'sensore', azione: '', icona: 'lock', colore: 'F87171' };
     case 'media_player': return { ...base, tipo: 'interruttore', azione: 'media_player.media_play_pause', icona: dc === 'tv' ? 'television' : 'speaker', colore: 'F472B6' };

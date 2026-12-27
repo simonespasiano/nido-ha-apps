@@ -7,13 +7,13 @@ import { Store } from './db.js';
 import { HAHome, type Home } from './home.js';
 import { DemoHome } from './demo.js';
 import { HttpError, MiniServer } from './http.js';
-import { MAX_PAGINE, Pannelli } from './pannelli.js';
+import { MAX_PAGINE, Pannelli, vistaIn } from './pannelli.js';
 import { PRESET } from './barra.js';
-import { paginePronte } from './pronte.js';
+import { paginePronte, paginaScenari } from './pronte.js';
 import { ICONE } from './icone.js';
-import { COLORI, azioniPossibili, proposta, vista } from './formato.js';
+import { COLORI, COLORI_PAGINE, SFONDI, azioniPossibili, proposta, pulsanteProposto } from './formato.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pannelli] ${m}`);
 const who = (req: IncomingMessage) => { const w = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name']; return (Array.isArray(w) ? w[0] : w) ?? null; };
@@ -48,7 +48,7 @@ async function main() {
 
   app.get('/api/overview', () => ({
     version: VERSION, demo: DEMO, ha: { kind: home.kind, connected: home.connected },
-    pannelli: pannelli.elenco(), icone: Object.keys(ICONE), colori: COLORI, maxPagine: MAX_PAGINE, preset: PRESET,
+    pannelli: pannelli.elenco(), icone: Object.keys(ICONE), colori: COLORI, sfondi: SFONDI, coloriPagine: COLORI_PAGINE, maxPagine: MAX_PAGINE, preset: PRESET,
     notifiche: home.notifiche().length,
   }));
 
@@ -56,13 +56,13 @@ async function main() {
     .filter(s => DOMINI.has(s.entity_id.split('.')[0]))
     .map(s => ({
       entita: s.entity_id, nome: String(s.attributes?.friendly_name ?? s.entity_id), dominio: s.entity_id.split('.')[0],
-      area: home.areaOf(s.entity_id), vista: vista(s), proposta: proposta(s), azioni: azioniPossibili(s.entity_id),
+      area: home.areaOf(s.entity_id), vista: vistaIn(home, s.entity_id), proposta: proposta(s), pulsante: pulsanteProposto(s), azioni: azioniPossibili(s.entity_id),
     }))
     .sort((a, b) => (a.area ?? '~').localeCompare(b.area ?? '~', 'it') || a.nome.localeCompare(b.nome, 'it')));
 
   app.get('/api/stati', (_p, q) => {
     const list = (q.get('e') ?? '').split(',').filter(Boolean).slice(0, 300);
-    return Object.fromEntries(list.map(e => [e, vista(home.get(e))]));
+    return Object.fromEntries(list.map(e => [e, vistaIn(home, e)]));
   });
 
   app.post('/api/pannelli/:slug', async (p, _q, req, b) => {
@@ -83,6 +83,7 @@ async function main() {
 
   // Pagine pronte costruite con le entità trovate (non salvate: le carica l'editor)
   app.get('/api/pronte', () => paginePronte(home));
+  app.get('/api/pronte/scenari', () => ({ pagina: paginaScenari(home) }));
 
   app.post('/api/scopri', async () => { await pannelli.scopri(); return { ok: true, pannelli: pannelli.elenco() }; });
 

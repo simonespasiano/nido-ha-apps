@@ -71,7 +71,7 @@ function apriPannello() {
 }
 
 async function aggiornaStati() {
-  const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.map(c => c.entita)))];
+  const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])))];
   try {
     if (ent.length) Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`));
     renderAnteprima();
@@ -118,11 +118,13 @@ function renderPagine() {
   if (p) {
     if (document.activeElement !== $('#pg-nome')) $('#pg-nome').value = p.nome;
     $('#pg-icona-i').className = `mdi mdi-${p.icona}`;
+    $('#pg-colori').innerHTML = swatch(p.colore, false);
     $('#pg-su').disabled = S.pagina === 0;
     $('#pg-giu').disabled = S.pagina === pg.length - 1;
   }
   const piena = pg.length >= S.ov.maxPagine;
   $('#btn-pagina').disabled = piena;
+  $('#btn-pg-scenari').disabled = piena;
   $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: di più non stanno nel menu del pannello` : '';
   $('#btn-card').disabled = !p;
 }
@@ -155,13 +157,13 @@ function layout(cards) {
 
 /** Il menu del pannello: un cerchio per pagina più Sistema, disposti come nel firmware. */
 function menuPannello(pg) {
-  const voci = [...pg.map((x, i) => ({ nome: x.nome, icona: x.icona, i })), { nome: 'Sistema', icona: 'cog' }];
+  const voci = [...pg.map((x, i) => ({ nome: x.nome, icona: x.icona, colore: x.colore, i })), { nome: 'Sistema', icona: 'cog', colore: '94A3B8' }];
   const n = voci.length;
   return `<div class="p-menu">${voci.map((v, k) => {
     const a = (n <= 2 ? 180 + k * 180 : -90 + k * 360 / n) * Math.PI / 180;
     const lunga = v.nome.split(' ').some(w => w.length > 9);
     return `<button type="button" class="p-voce${lunga ? ' lunga' : ''}" ${v.i == null ? 'disabled title="Pagina fissa del pannello"' : `data-i="${v.i}"`}
-      style="left:${Math.round(240 + 172 * Math.cos(a)) - 56}px;top:${Math.round(240 + 172 * Math.sin(a)) - 56}px"><i class="mdi mdi-${esc(v.icona)}"></i><span>${esc(v.nome)}</span></button>`;
+      style="background:#${esc(v.colore)};left:${Math.round(240 + 172 * Math.cos(a)) - 56}px;top:${Math.round(240 + 172 * Math.sin(a)) - 56}px"><i class="mdi mdi-${esc(v.icona)}"></i><span>${esc(v.nome)}</span></button>`;
   }).join('')}
     <div class="p-stato">84% <i class="mdi mdi-battery-80"></i><i class="mdi mdi-power-plug"></i><i class="mdi mdi-wifi-strength-4"></i></div>
     <span class="p-tondo centro"><i class="mdi mdi-home"></i></span></div>`;
@@ -170,6 +172,7 @@ function menuPannello(pg) {
 function renderAnteprima() {
   const sc = $('#schermo');
   const pg = S.cfg.pagine, p = paginaCorrente();
+  sc.style.background = `#${S.menu || !p ? '1C2B6B' : S.ov.sfondi[p.colore] ?? '1C2B6B'}`;
   if (S.menu) { sc.innerHTML = menuPannello(pg); ridimensiona(); return; }
   let griglia;
   if (!pg.length) griglia = `<div class="p-vuoto">Le tue pagine si creano dall'app NIDO Pannelli in Home Assistant</div>`;
@@ -180,24 +183,29 @@ function renderAnteprima() {
     griglia = `<div class="p-griglia"><div class="p-griglia-in" style="height:${alt}px">${p.card.map((c, i) => {
       const v = S.stati[c.entita] ?? { testo: '--', sotto: '', attivo: false };
       const q = pos[i];
-      const colorata = ['sensore', 'clima', 'pulsante'].includes(c.tipo) || v.attivo;
+      // come nel firmware: pulsanti e interruttori accesi pieni di colore, gli altri con l'icona colorata
+      const piena = c.tipo === 'pulsante' || (c.tipo === 'interruttore' && v.attivo);
+      const colorata = c.tipo !== 'interruttore' && (c.tipo !== 'tapparella' || v.attivo);
       let extra = '';
-      if (c.tipo === 'tapparella') {
+      if (c.tipo === 'scenari') {
+        const pu = (c.pulsanti ?? []).slice(0, maxPulsanti(c)), bw = pu.length ? (q.w - 20 - 8 * (pu.length - 1)) / pu.length : 0;
+        extra = pu.map((b, k) => `<span class="pu${S.stati[b.entita]?.attivo ? ' on' : ''}" style="left:${10 + k * (bw + 8)}px;width:${bw}px;background:#${esc(b.colore)}"><i class="mdi mdi-${esc(b.icona)}"></i><b>${esc(b.nome)}</b></span>`).join('');
+      } else if (c.tipo === 'tapparella') {
         const bw = (q.w - 28 - 16) / 3;
         extra = ['arrow-up', 'stop', 'arrow-down'].map((ic, k) => `<span class="bt" style="left:${14 + k * (bw + 8)}px;width:${bw}px"><i class="mdi mdi-${ic}"></i></span>`).join('');
       } else if (c.tipo === 'clima') {
         extra = `<span class="bt" style="left:${q.w - 14 - 82}px;width:38px"><i class="mdi mdi-minus"></i></span><span class="bt" style="left:${q.w - 52}px;width:38px"><i class="mdi mdi-plus"></i></span>`;
       }
-      return `<button type="button" class="p-card ${c.tipo}${v.attivo && ['interruttore', 'tapparella'].includes(c.tipo) ? ' attiva' : ''}${S.sel?.id === c.id ? ' sel' : ''}"
-        data-id="${esc(c.id)}" style="left:${q.x}px;top:${q.y}px;width:${q.w}px">
-        <i class="mdi mdi-${esc(c.icona)} ic" style="color:#${colorata ? c.colore : 'A3A9B5'}"></i>
-        <span class="nm">${esc(c.nome)}</span><span class="tx">${esc(v.testo)}</span>
-        ${c.tipo !== 'tapparella' ? `<span class="so">${esc(v.sotto)}</span>` : ''}${extra}</button>`;
+      return `<button type="button" class="p-card ${c.tipo}${piena ? ' piena' : ''}${c.largo ? ' larga' : ''}${S.sel?.id === c.id ? ' sel' : ''}"
+        data-id="${esc(c.id)}" style="left:${q.x}px;top:${q.y}px;width:${q.w}px;--c:#${esc(c.colore)}">
+        <i class="mdi mdi-${esc(c.icona)} ic${colorata ? ' col' : ''}"></i>
+        <span class="nm">${esc(c.nome)}</span>${c.tipo !== 'scenari' || c.largo ? `<span class="tx">${esc(v.testo)}</span>` : ''}
+        ${!['tapparella', 'scenari'].includes(c.tipo) ? `<span class="so">${esc(v.sotto)}</span>` : ''}${extra}</button>`;
     }).join('')}</div></div>`;
   }
   // in alto: il cerchio che torna a Casa e i nomi delle pagine
   const testa = `<button type="button" class="p-tondo" id="p-casa" title="Mostra il menu" aria-label="Mostra il menu"><i class="mdi mdi-home"></i></button>
-    <div class="p-schede">${pg.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.pagina ? 'on' : ''}"><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
+    <div class="p-schede">${pg.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.pagina ? 'on' : ''}"${i === S.pagina ? ` style="background:#${esc(x.colore)}"` : ''}><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
   const scroll = $('.p-griglia', sc)?.scrollTop ?? 0, scrollX = $('.p-schede', sc)?.scrollLeft ?? 0;
   sc.innerHTML = testa + griglia;
   // la pagina scelta resta sempre in vista, come sul pannello
@@ -223,7 +231,8 @@ function renderEditor() {
   if (ind) renderInd(ind);
 }
 
-const swatch = att => [...new Set([...S.ov.colori, 'F1F5F9'])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
+const maxPulsanti = c => (c.largo ? 4 : 2);
+const swatch = (att, bianco = true) => [...S.ov.colori, ...(bianco ? ['F1F5F9'] : [])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
 
 function renderCard(c) {
   const e = S.ent.find(x => x.entita === c.entita);
@@ -239,10 +248,31 @@ function renderCard(c) {
   $('#c-icona-i').className = `mdi mdi-${c.icona}`;
   $('#c-colori').innerHTML = swatch(c.colore);
   document.querySelectorAll('#c-largo button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!c.largo));
+  renderPulsanti(c);
   const p = paginaCorrente(), i = p.card.indexOf(c);
   $('#c-su').disabled = i === 0;
   $('#c-giu').disabled = i === p.card.length - 1;
   $('#c-prova').disabled = !c.azione || !TIPI_AZIONE[c.tipo];
+}
+
+/** Pulsanti della card "scenari": icona, nome, entità e colore di ognuno. */
+function renderPulsanti(c) {
+  $('#c-puls-sez').hidden = c.tipo !== 'scenari';
+  if (c.tipo !== 'scenari') return;
+  const pu = c.pulsanti ?? [];
+  $('#c-puls-nota').textContent = `${c.largo ? 'Fino a 4 pulsanti.' : 'Fino a 2 pulsanti; con "Riga intera" ne stanno 4.'} Lo scenario in atto ha il bordo bianco.`;
+  $('#c-puls-add').disabled = pu.length >= maxPulsanti(c);
+  $('#c-puls').innerHTML = pu.map((b, k) => {
+    const e = S.ent.find(x => x.entita === b.entita);
+    const az = [...new Set([b.azione, ...(e?.azioni ?? [])])];
+    return `<div class="puls" data-k="${k}">
+      <div class="puls-riga"><button class="btn small" type="button" data-f="icona" style="background:#${esc(b.colore)};color:#0B1730" aria-label="Cambia icona"><i class="mdi mdi-${esc(b.icona)}"></i></button>
+        <input type="text" data-f="nome" maxlength="24" value="${esc(b.nome)}" aria-label="Nome del pulsante">
+        <button class="btn small" type="button" data-f="togli" aria-label="Togli il pulsante">✕</button></div>
+      <button class="btn ent-btn" type="button" data-f="entita"><small>${esc(e?.nome ?? b.entita)} — cambia</small></button>
+      ${az.length > 1 ? `<select data-f="azione" aria-label="Azione al tocco">${az.map(a => `<option${a === b.azione ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : ''}
+      <div class="colori">${swatch(b.colore)}</div></div>`;
+  }).join('');
 }
 
 function renderInd(ind) {
@@ -287,12 +317,13 @@ $('#schermo').addEventListener('click', ev => {
 $('#btn-pagina').addEventListener('click', () => modifica(() => {
   if (S.cfg.pagine.length >= S.ov.maxPagine) return;
   S.menu = false;
-  S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', card: [] });
+  S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', colore: S.ov.coloriPagine[S.cfg.pagine.length % S.ov.coloriPagine.length], card: [] });
   S.pagina = S.cfg.pagine.length - 1; S.sel = null;
   setTimeout(() => $('#pg-nome').select(), 0);
 }));
 $('#pg-nome').addEventListener('input', ev => { const p = paginaCorrente(); if (p) { p.nome = ev.target.value; renderPagine(); renderAnteprima(); renderTesta(); } });
 $('#pg-icona').addEventListener('click', () => apriIcone('pagina'));
+$('#pg-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { paginaCorrente().colore = b.dataset.c; }); });
 const spostaPagina = d => modifica(() => { const a = S.cfg.pagine, i = S.pagina, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; S.pagina = j; });
 $('#pg-su').addEventListener('click', () => spostaPagina(-1));
 $('#pg-giu').addEventListener('click', () => spostaPagina(1));
@@ -300,6 +331,15 @@ $('#pg-elimina').addEventListener('click', () => {
   const p = paginaCorrente(); if (!p) return;
   if (p.card.length && !confirm(`Eliminare la pagina "${p.nome}" con ${p.card.length} card?`)) return;
   modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; });
+});
+$('#btn-pg-scenari').addEventListener('click', async () => {
+  try {
+    const { pagina } = await api('api/pronte/scenari');
+    if (!pagina) { toast('Non ho trovato tapparelle in Home Assistant', true); return; }
+    const conScenari = pagina.card.some(c => c.pulsanti.length);
+    modifica(() => { S.cfg.pagine.push(pagina); S.pagina = S.cfg.pagine.length - 1; S.sel = null; S.menu = false; });
+    toast(conScenari ? 'Pagina creata: tocca una card per scegliere i suoi scenari' : 'Pagina creata, ma non ho trovato scenari: creali in NIDO Tapparelle', !conScenari);
+  } catch (e) { toast(e.message, true); }
 });
 $('#btn-pronte').addEventListener('click', async () => {
   if (S.cfg.pagine.length
@@ -320,6 +360,7 @@ $('#c-tipo').addEventListener('click', ev => {
   const b = ev.target.closest('button'); const c = cardCorrente(); if (!b || !c) return;
   modifica(() => {
     c.tipo = b.dataset.v;
+    if (c.tipo === 'scenari') c.pulsanti ??= S.ent.filter(e => e.entita.startsWith('button.nido_tapparelle_scenario_')).slice(0, maxPulsanti(c)).map(e => ({ ...e.pulsante }));
     if (c.tipo === 'clima') c.azione = 'climate.set_temperature';
     else if (!TIPI_AZIONE[c.tipo]) c.azione = '';
     else if (!c.azione) c.azione = S.ent.find(x => x.entita === c.entita)?.azioni[0] ?? '';
@@ -329,7 +370,26 @@ $('#c-azione').addEventListener('change', ev => modifica(() => { cardCorrente().
 $('#c-passo').addEventListener('change', ev => modifica(() => { cardCorrente().passo = Number(ev.target.value); }));
 $('#c-icona').addEventListener('click', () => apriIcone('card'));
 $('#c-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { cardCorrente().colore = b.dataset.c; }); });
-$('#c-largo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { cardCorrente().largo = b.dataset.v === '1'; }); });
+$('#c-largo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => {
+  const c = cardCorrente(); c.largo = b.dataset.v === '1';
+  if (c.pulsanti) c.pulsanti = c.pulsanti.slice(0, maxPulsanti(c));
+}); });
+
+// ── pulsanti della card "scenari" ──
+$('#c-puls-add').addEventListener('click', () => { S.puls = null; apriEntita('puls'); });
+$('#c-puls').addEventListener('click', ev => {
+  const riga = ev.target.closest('.puls'), c = cardCorrente(); if (!riga || !c) return;
+  const k = Number(riga.dataset.k), col = ev.target.closest('[data-c]'), f = ev.target.closest('[data-f]')?.dataset.f;
+  if (col) modifica(() => { c.pulsanti[k].colore = col.dataset.c; });
+  else if (f === 'togli') modifica(() => { c.pulsanti.splice(k, 1); });
+  else if (f === 'entita') { S.puls = k; apriEntita('puls'); }
+  else if (f === 'icona') { S.puls = k; apriIcone('puls'); }
+});
+$('#c-puls').addEventListener('input', ev => {
+  const riga = ev.target.closest('.puls'), c = cardCorrente(), f = ev.target.dataset.f;
+  if (!riga || !c || !['nome', 'azione'].includes(f)) return;
+  c.pulsanti[Number(riga.dataset.k)][f] = ev.target.value; renderAnteprima(); renderTesta();
+});
 const spostaCard = d => modifica(() => { const a = paginaCorrente().card, i = a.indexOf(cardCorrente()), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; });
 $('#c-su').addEventListener('click', () => spostaCard(-1));
 $('#c-giu').addEventListener('click', () => spostaCard(1));
@@ -372,13 +432,16 @@ $('#i-elimina').addEventListener('click', () => modifica(() => { const a = S.cfg
 
 // ── scelta entità ──
 const sceltaMultipla = () => S.entScopo === 'ind' && indCorrente()?.tipo === 'conteggio';
+/** Per un pulsante si mostrano solo le entità che si possono comandare, con gli scenari in cima. */
+const primaScenari = e => (e.entita.startsWith('button.nido_tapparelle_scenario_') ? 0 : 1);
+const entitaScelte = () => (S.entScopo !== 'puls' ? S.ent : S.ent.filter(e => e.azioni.length).sort((a, b) => primaScenari(a) - primaScenari(b)));
 function apriEntita(scopo) {
   S.entScopo = scopo; S.dominio = null;
   $('#ent-cerca').value = '';
   $('#ent-sotto').textContent = sceltaMultipla()
     ? 'Tocca tutte le entità da contare (verranno contate quelle accese o aperte), poi chiudi.'
-    : 'Dalle entità di Home Assistant, divise per stanza.';
-  const dom = [...new Set(S.ent.map(e => e.dominio))].sort((a, b) => (DOMINI_NOME[a] ?? a).localeCompare(DOMINI_NOME[b] ?? b, 'it'));
+    : scopo === 'puls' ? 'Scegli lo scenario, la scena, lo script o il comando da avviare.' : 'Dalle entità di Home Assistant, divise per stanza.';
+  const dom = [...new Set(entitaScelte().map(e => e.dominio))].sort((a, b) => (DOMINI_NOME[a] ?? a).localeCompare(DOMINI_NOME[b] ?? b, 'it'));
   $('#ent-domini').innerHTML = `<button type="button" class="chip on" data-d="">Tutte</button>` + dom.map(d => `<button type="button" class="chip" data-d="${d}">${esc(DOMINI_NOME[d] ?? d)}</button>`).join('');
   renderEntita();
   $('#dlg-entita').showModal();
@@ -387,7 +450,7 @@ function apriEntita(scopo) {
 function renderEntita() {
   const q = $('#ent-cerca').value.trim().toLowerCase();
   const scelte = S.entScopo === 'ind' ? (indCorrente()?.entita ?? '').split(',').filter(Boolean) : [];
-  const list = S.ent.filter(e => (!S.dominio || e.dominio === S.dominio) && (!q || e.nome.toLowerCase().includes(q) || e.entita.includes(q)));
+  const list = entitaScelte().filter(e => (!S.dominio || e.dominio === S.dominio) && (!q || e.nome.toLowerCase().includes(q) || e.entita.includes(q)));
   let html = '', area;
   for (const e of list.slice(0, 400)) {
     if (e.area !== area) { area = e.area; html += `<h4>${esc(area ?? 'Senza stanza')}</h4>`; }
@@ -424,6 +487,11 @@ $('#ent-lista').addEventListener('click', ev => {
     return;
   }
   $('#dlg-entita').close();
+  if (S.entScopo === 'puls') {
+    const c = cardCorrente(); if (!c) return;
+    modifica(() => { c.pulsanti ??= []; c.pulsanti[S.puls ?? c.pulsanti.length] = { ...e.pulsante }; S.stati[e.entita] = e.vista; });
+    return;
+  }
   modifica(() => {
     if (S.entScopo === 'nuova') {
       const c = { id: uid(), ...e.proposta };
@@ -447,7 +515,7 @@ function apriIcone(scopo) {
 }
 function renderIcone() {
   const q = $('#ico-cerca').value.trim().toLowerCase();
-  const att = S.icoScopo === 'pagina' ? paginaCorrente()?.icona : S.icoScopo === 'ind' ? indCorrente()?.icona : cardCorrente()?.icona;
+  const att = S.icoScopo === 'pagina' ? paginaCorrente()?.icona : S.icoScopo === 'ind' ? indCorrente()?.icona : S.icoScopo === 'puls' ? cardCorrente()?.pulsanti?.[S.puls]?.icona : cardCorrente()?.icona;
   const list = S.ov.icone.filter(n => !q || n.includes(q) || (PAROLE[n] ?? '').includes(q));
   $('#ico-lista').innerHTML = list.map(n => `<button type="button" data-n="${esc(n)}" class="${n === att ? 'on' : ''}" title="${esc(n)}"><i class="mdi mdi-${esc(n)}"></i><small>${esc(PAROLE[n]?.split(' ')[0] ?? n)}</small></button>`).join('')
     || '<p class="note">Nessuna icona trovata.</p>';
@@ -459,6 +527,7 @@ $('#ico-lista').addEventListener('click', ev => {
   modifica(() => {
     if (S.icoScopo === 'pagina') paginaCorrente().icona = b.dataset.n;
     else if (S.icoScopo === 'ind') indCorrente().icona = b.dataset.n;
+    else if (S.icoScopo === 'puls') cardCorrente().pulsanti[S.puls].icona = b.dataset.n;
     else cardCorrente().icona = b.dataset.n;
   }, S.icoScopo === 'ind');
 });

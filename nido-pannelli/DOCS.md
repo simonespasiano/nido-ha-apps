@@ -38,6 +38,8 @@ ESPHome non permette ad altre app di avviare la compilazione, per questo l'ultim
 - **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine (al massimo 5). Sul pannello sono i cerchi del menu, che si apre toccando il centro della pagina Casa; l'ultimo cerchio è sempre *Sistema*.
 - **Pagine già fatte**: Clima, Tapparelle con gli scenari, Pappa e Camera sono pagine fisse del pannello. Se le avevi ricreate qui, puoi eliminarle.
 - **Pagine NIDO pronte**: *Usa le pagine NIDO pronte* crea Luci, Prese, Scene e Casa con le entità trovate. Poi le modifichi come vuoi.
+- **Scenari di ogni tapparella**: crea una pagina con una card per tapparella e due scenari ciascuna. Se il nome di uno scenario contiene quello della tapparella o della stanza ("Cucina notte") lo mette lì, altrimenti propone i primi due. Uno scenario muove tutte le tapparelle che hai scelto in NIDO Tapparelle: per comandarne una sola serve uno scenario con solo quella.
+- **Colore della pagina**: colora la scheda in alto, il cerchio del menu e il fondo.
 - **Card**: *+ Aggiungi card* apre l'elenco delle entità di Home Assistant, diviso per stanza. Tipo, azione, icona e colore vengono proposti in base all'entità e si possono cambiare.
 - **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Tocca una card o il nome di una pagina per modificarli; il cerchio con la casa mostra il menu.
 - **Salva e invia** manda le pagine al pannello. Il pannello si aggiorna in pochi secondi.
@@ -51,6 +53,7 @@ ESPHome non permette ad altre app di avviare la compilazione, per questo l'ultim
 | Sensore | Valore con unità, aperto / chiuso, presenza… | Niente |
 | Tapparella | Aperta, chiusa o percentuale | Tasti su, stop, giù |
 | Clima | Temperatura attuale e impostata | Tasti − e + (passo 0,1°, 0,5° o 1°) |
+| Scenari | Fino a 2 pulsanti in mezza riga, 4 a riga intera; bordo bianco su quello in atto | Lo scenario, la scena o il comando del pulsante |
 
 ## Indicatori della barra in alto
 

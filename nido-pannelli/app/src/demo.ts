@@ -24,6 +24,11 @@ export class DemoHome implements Home {
     add(st('light.camera_da_letto', 'off', { friendly_name: 'Abat-jour camera' }), 'camera_da_letto');
     add(st('switch.presa_caffe', 'off', { friendly_name: 'Presa macchina caffè', device_class: 'outlet' }), 'cucina');
     add(st('cover.tapparella_soggiorno', 'open', { friendly_name: 'tapparella_soggiorno', current_position: 100 }), 'sala');
+    for (const [k, n, pos] of [['camera_da_letto', 'Camera da letto', 0], ['cucina', 'Cucina', 40], ['cameretta', 'Cameretta', 100]] as const)
+      add(st(`cover.tapparella_${k}`, pos ? 'open' : 'closed', { friendly_name: `Tapparella ${n.toLowerCase()}`, current_position: pos }), k);
+    for (const n of ['Giorno', 'Notte', 'Film', 'Cucina pranzo'])
+      add(st(`button.nido_tapparelle_scenario_${n.toLowerCase().replace(/ /g, '_')}`, 'unknown', { friendly_name: `NIDO Tapparelle Scenario ${n}` }));
+    add(st('select.nido_tapparelle_modalita', 'Automatica', { friendly_name: 'NIDO Tapparelle Modalità', scenari: 'giorno|Giorno|1;notte|Notte|0;film|Film|0;cucina_pranzo|Cucina pranzo|0' }));
     for (const [k, n, t, sp, act] of [['sala', 'Sala', 19.5, 21, 'heating'], ['camera_da_letto', 'Camera da Letto', 18.6, 19, 'idle'], ['cameretta', 'Cameretta', 19.2, 20, 'heating'], ['bagno', 'Bagno', 19.3, 21, 'idle']] as const) {
       add(st(`climate.calorifero_${k}`, 'heat', { friendly_name: `Calorifero ${n}`, current_temperature: t, temperature: sp, hvac_action: act }), k);
       add(st(`sensor.sensore_${k}_temperature`, String(t), { friendly_name: `Sensore ${n} Temperatura`, device_class: 'temperature', unit_of_measurement: '°C' }), k);

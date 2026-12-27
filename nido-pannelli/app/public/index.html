@@ -40,7 +40,9 @@
               <button class="btn small" id="pg-giu" type="button" aria-label="Sposta giù"><i class="mdi mdi-arrow-down"></i></button>
               <button class="btn small danger" id="pg-elimina" type="button">Elimina</button>
             </div>
+            <div class="colori" id="pg-colori" role="group" aria-label="Colore della pagina"></div>
           </div>
+          <button class="btn small" id="btn-pg-scenari" type="button"><i class="mdi mdi-window-shutter"></i> Scenari di ogni tapparella</button>
           <button class="btn small" id="btn-pronte" type="button">Usa le pagine NIDO pronte…</button>
         </section>
 
@@ -95,11 +97,18 @@
               <button type="button" data-v="sensore">Sensore</button>
               <button type="button" data-v="tapparella">Tapparella</button>
               <button type="button" data-v="clima">Clima</button>
+              <button type="button" data-v="scenari">Scenari</button>
             </div>
             <label class="campo" id="c-azione-l">Al tocco <select id="c-azione"></select></label>
             <label class="campo" id="c-passo-l">Passo della temperatura
               <select id="c-passo"><option value="0.1">0,1°</option><option value="0.5">0,5°</option><option value="1">1°</option></select>
             </label>
+          </div>
+          <div class="f-sec" id="c-puls-sez" hidden>
+            <h3>Pulsanti</h3>
+            <p class="note" id="c-puls-nota"></p>
+            <div id="c-puls" class="puls-lista"></div>
+            <button class="btn small" id="c-puls-add" type="button">+ Aggiungi pulsante</button>
           </div>
           <div class="f-sec">
             <h3>Aspetto</h3>
