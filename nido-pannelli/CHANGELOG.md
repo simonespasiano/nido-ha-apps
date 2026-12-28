@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+- **Scorciatoie di Casa**: tocca nell'anteprima uno dei quattro angoli o il pulsante al centro e scegli cosa richiama: una pagina (anche una delle tue), un comando come una luce, una scena o uno script, oppure niente. Nome, icona e colore si cambiano. Se il comando accende qualcosa, da acceso ha il bordo bianco
+- **Meteo su Casa**: tempo, temperatura e umidità esterna. Arrivano dal servizio meteo di Home Assistant oppure dai tuoi sensori esterni
+- **Lo sfondo di Casa segue il tempo**: sole, nuvole, pioggia, temporale, neve, nebbia, vento e notte stellata. Si può spegnere
+- **Si scorre di lato** per girare tra le pagine, nell'anteprima come sul pannello
+- Sul telefono ciò che stai modificando compare subito sotto l'anteprima
+- Per scorciatoie, meteo e scorrimento serve il firmware nido-pannello aggiornato: se manca, l'app lo segnala
+- **Il quadrante nell'anteprima**: si apre su Casa con l'anello delle 24 ore, come il pannello vero, e toccando i cerchi si gira tra tutte le pagine
+- Anche Clima, Scenari, Tapparella, Pappa, Camera, Menu, Sistema e Riposo si vedono con gli stati veri. Queste si guardano ma non si modificano, e i comandi non partono
+- Nuovo elenco **Pagine fisse del pannello** per aprirle direttamente
+- Sul telefono l'anteprima è la prima cosa che si vede
+- Batteria, Wi-Fi, luminosità e volume sono quelli del pannello, non più un esempio
+
 ## 0.5.0
 
 - **Card Scenari**: più pulsanti nella stessa card, 2 in mezza riga e 4 a riga intera. Ogni pulsante ha nome, icona, colore e comando propri: scenari, scene, script, o Apri e Chiudi di una tapparella

@@ -9,6 +9,8 @@ const ora = ts => ts ? new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit
 
 // Parole italiane per cercare le icone
 const PAROLE = {
+  fire: 'fuoco clima riscaldamento', 'weather-sunny': 'meteo sole', 'weather-cloudy': 'meteo nuvole', 'weather-rainy': 'meteo pioggia', 'weather-pouring': 'meteo diluvio', 'weather-snowy': 'meteo neve',
+  'weather-snowy-rainy': 'meteo nevischio', 'weather-lightning': 'meteo temporale fulmine', 'weather-lightning-rainy': 'meteo temporale', 'weather-fog': 'meteo nebbia', 'weather-hail': 'meteo grandine', 'weather-windy': 'meteo vento', 'weather-night-partly-cloudy': 'meteo notte nuvole',
   home: 'casa', thermometer: 'temperatura termometro', radiator: 'termosifone calorifero', 'heat-wave': 'caldo', snowflake: 'freddo neve',
   fan: 'ventilatore', water: 'acqua perdita', 'water-percent': 'umidità', 'water-boiler': 'caldaia boiler', gauge: 'misura consumo',
   lightbulb: 'luce lampadina', 'lightbulb-outline': 'luce spenta', 'lightbulb-group': 'luci gruppo', lamp: 'lampada', 'led-strip': 'striscia led',
@@ -37,12 +39,16 @@ const DESCR_IND = {
 const NOMI_GRUPPO = { luci: 'luci accese', aperture: 'aperte', persone: 'a casa', batterie: 'scariche', elenco: 'scelte' };
 const NOMI_QUANDO = { sempre: 'sempre', attivo: 'se attiva', soglia: 'sopra soglia' };
 
-const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, menu: false };
+const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, vista: 'casa', quadrante: {}, meteo: {} };
 
 const pannello = () => S.ov?.pannelli.find(p => p.slug === S.slug);
 const paginaCorrente = () => S.cfg?.pagine[S.pagina] ?? null;
 const cardCorrente = () => S.sel?.tipo === 'card' ? paginaCorrente()?.card.find(c => c.id === S.sel.id) ?? null : null;
 const indCorrente = () => S.sel?.tipo === 'ind' ? S.cfg.barra.indicatori.find(i => i.id === S.sel.id) ?? null : null;
+/** Scorciatoia scelta nell'anteprima di Casa: posto 0-3 (angoli) o 'centro'. */
+const postoRapido = () => S.sel?.tipo === 'rap' ? S.sel.id : null;
+const rapidoCorrente = () => { const p = postoRapido(); return p == null ? null : p === 'centro' ? S.cfg.casa.centro : S.cfg.casa.angoli[Number(p)]; };
+const mettiRapido = v => { const p = postoRapido(); if (p === 'centro') S.cfg.casa.centro = v; else S.cfg.casa.angoli[Number(p)] = v; };
 const sporca = () => JSON.stringify(S.cfg) !== S.salvata;
 
 async function carica() {
@@ -64,18 +70,25 @@ async function carica() {
 
 function apriPannello() {
   const p = pannello();
-  S.cfg = p ? structuredClone(p.config) : { pagine: [], barra: { wifi: true, batteria: true, indicatori: [] } };
+  S.cfg = p ? structuredClone(p.config) : { pagine: [], barra: { wifi: true, batteria: true, indicatori: [] }, casa: structuredClone(S.ov.casaBase) };
   S.salvata = JSON.stringify(S.cfg);
-  S.pagina = 0; S.sel = null; S.menu = false;
-  render();
+  S.pagina = 0; S.sel = null; S.vista = 'casa'; S.quadrante = {};
+  render(); aggiornaStati();
 }
 
 async function aggiornaStati() {
-  const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])))];
+  const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])).concat([...(S.cfg?.casa.angoli ?? []), S.cfg?.casa.centro].flatMap(r => r?.entita ? [r.entita] : [])))];
   try {
+    if (S.slug) S.quadrante = await api(`api/quadrante?p=${encodeURIComponent(S.slug)}`);
+    await aggiornaMeteo();
     if (ent.length) Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`));
     renderAnteprima();
   } catch { /* riprova al giro dopo */ }
+}
+
+async function aggiornaMeteo() {
+  const m = S.cfg.casa.meteo;
+  S.meteo = await api(`api/meteo?e=${encodeURIComponent(m.entita)}&t=${encodeURIComponent(m.temperatura)}&u=${encodeURIComponent(m.umidita)}`);
 }
 
 async function aggiornaStatoPannello() {
@@ -100,6 +113,7 @@ function renderTesta() {
   const ban = [];
   if (!o.pannelli.length) ban.push('<div class="banner"><b>Nessun pannello trovato</b>Installa sul pannello il firmware NIDO con l\'interfaccia configurabile, poi premi "Cerca di nuovo".<br><button class="btn small" id="btn-scopri" type="button">Cerca di nuovo</button></div>');
   else if (p && !p.trovato) ban.push(`<div class="banner"><b>${esc(p.nome)} non risponde</b>Home Assistant non vede i servizi del pannello: controlla che sia acceso, collegato e con il firmware aggiornato.</div>`);
+  if (p?.trovato && !p.meteo) ban.push('<div class="banner"><b>Firmware da aggiornare</b>Meteo, scorciatoie scelte e scorrimento tra le pagine arrivano sul pannello con il firmware nuovo: scaricalo da "Firmware del pannello" e installalo da ESPHome.</div>');
   if (p?.errore) ban.push(`<div class="banner bad"><b>Ultimo invio non riuscito</b>${esc(p.errore)}</div>`);
   $('#banner').innerHTML = ban.join('');
   $('#btn-scopri')?.addEventListener('click', async () => {
@@ -110,10 +124,11 @@ function renderTesta() {
 
 function renderPagine() {
   const pg = S.cfg.pagine;
-  $('#lista-pagine').innerHTML = pg.length ? pg.map((p, i) => `<li><button type="button" data-i="${i}" aria-current="${i === S.pagina}">
+  $('#lista-pagine').innerHTML = pg.length ? pg.map((p, i) => `<li><button type="button" data-i="${i}" aria-current="${S.vista === 'mie' && i === S.pagina}">
     <i class="mdi mdi-${esc(p.icona)}"></i>${esc(p.nome)}<small>${p.card.length}</small></button></li>`).join('')
     : '<li class="note">Nessuna pagina: creane una con "+ Pagina" o usa le pagine NIDO pronte.</li>';
-  const p = paginaCorrente();
+  $('#pagine-fisse').innerHTML = Quadrante.PAGINE.map(x => `<button type="button" class="chip small${S.vista === x.id ? ' on' : ''}" data-vista="${x.id}" aria-pressed="${S.vista === x.id}"><i class="mdi mdi-${x.icona}"></i> ${x.nome}</button>`).join('');
+  const p = S.vista === 'mie' ? paginaCorrente() : null;
   $('#pagina-edit').hidden = !p;
   if (p) {
     if (document.activeElement !== $('#pg-nome')) $('#pg-nome').value = p.nome;
@@ -126,6 +141,7 @@ function renderPagine() {
   $('#btn-pagina').disabled = piena;
   $('#btn-pg-scenari').disabled = piena;
   $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: di più non stanno nel menu del pannello` : '';
+  $('#btn-card').hidden = S.vista !== 'mie';
   $('#btn-card').disabled = !p;
 }
 
@@ -155,25 +171,16 @@ function layout(cards) {
   });
 }
 
-/** Il menu del pannello: un cerchio per pagina più Sistema, disposti come nel firmware. */
-function menuPannello(pg) {
-  const voci = [...pg.map((x, i) => ({ nome: x.nome, icona: x.icona, colore: x.colore, i })), { nome: 'Sistema', icona: 'cog', colore: '94A3B8' }];
-  const n = voci.length;
-  return `<div class="p-menu">${voci.map((v, k) => {
-    const a = (n <= 2 ? 180 + k * 180 : -90 + k * 360 / n) * Math.PI / 180;
-    const lunga = v.nome.split(' ').some(w => w.length > 9);
-    return `<button type="button" class="p-voce${lunga ? ' lunga' : ''}" ${v.i == null ? 'disabled title="Pagina fissa del pannello"' : `data-i="${v.i}"`}
-      style="background:#${esc(v.colore)};left:${Math.round(240 + 172 * Math.cos(a)) - 56}px;top:${Math.round(240 + 172 * Math.sin(a)) - 56}px"><i class="mdi mdi-${esc(v.icona)}"></i><span>${esc(v.nome)}</span></button>`;
-  }).join('')}
-    <div class="p-stato">84% <i class="mdi mdi-battery-80"></i><i class="mdi mdi-power-plug"></i><i class="mdi mdi-wifi-strength-4"></i></div>
-    <span class="p-tondo centro"><i class="mdi mdi-home"></i></span></div>`;
-}
-
 function renderAnteprima() {
   const sc = $('#schermo');
   const pg = S.cfg.pagine, p = paginaCorrente();
-  sc.style.background = `#${S.menu || !p ? '1C2B6B' : S.ov.sfondi[p.colore] ?? '1C2B6B'}`;
-  if (S.menu) { sc.innerHTML = menuPannello(pg); ridimensiona(); return; }
+  const fissa = S.vista !== 'mie';
+  const extra = { casa: S.cfg.casa, meteo: S.meteo, stati: S.stati, sel: S.sel?.tipo === 'rap' ? String(S.sel.id) : S.sel?.tipo === 'meteo' ? 'meteo' : null };
+  sc.style.background = fissa ? Quadrante.fondo(S.vista, extra) : `#${S.ov.sfondi[p?.colore] ?? '1C2B6B'}`;
+  $('#nota-anteprima').textContent = S.vista === 'casa' ? 'Tocca un angolo, il pulsante al centro o il meteo per cambiarli. Per girare tra le pagine scorri di lato, come sul pannello.'
+    : fissa ? 'Tocca i cerchi o scorri di lato per girare tra le pagine, come sul pannello. Qui i comandi non partono.'
+    : 'Tocca una card o il nome di una pagina per modificarli. Il cerchio con la casa torna al quadrante.';
+  if (fissa) { sc.innerHTML = Quadrante.html(S.vista, S.quadrante, pg, extra); ridimensiona(); return; }
   let griglia;
   if (!pg.length) griglia = `<div class="p-vuoto">Le tue pagine si creano dall'app NIDO Pannelli in Home Assistant</div>`;
   else if (!p.card.length) griglia = `<div class="p-vuoto">Pagina vuota: aggiungi le card</div>`;
@@ -204,7 +211,7 @@ function renderAnteprima() {
     }).join('')}</div></div>`;
   }
   // in alto: il cerchio che torna a Casa e i nomi delle pagine
-  const testa = `<button type="button" class="p-tondo" id="p-casa" title="Mostra il menu" aria-label="Mostra il menu"><i class="mdi mdi-home"></i></button>
+  const testa = `<button type="button" class="p-tondo" id="p-casa" title="Torna a Casa" aria-label="Torna a Casa"><i class="mdi mdi-home"></i></button>
     <div class="p-schede">${pg.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.pagina ? 'on' : ''}"${i === S.pagina ? ` style="background:#${esc(x.colore)}"` : ''}><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
   const scroll = $('.p-griglia', sc)?.scrollTop ?? 0, scrollX = $('.p-schede', sc)?.scrollLeft ?? 0;
   sc.innerHTML = testa + griglia;
@@ -222,17 +229,75 @@ function ridimensiona() {
 }
 
 function renderEditor() {
-  const c = cardCorrente(), ind = indCorrente();
-  $('#t-card').textContent = ind ? 'Indicatore' : 'Card';
-  $('#card-vuota').hidden = !!(c || ind);
+  const c = cardCorrente(), ind = indCorrente(), rap = postoRapido(), met = S.sel?.tipo === 'meteo';
+  const POSTI = { 0: 'Angolo in alto a sinistra', 1: 'Angolo in alto a destra', 2: 'Angolo in basso a sinistra', 3: 'Angolo in basso a destra', centro: 'Pulsante al centro' };
+  $('#t-card').textContent = ind ? 'Indicatore' : rap != null ? POSTI[rap] : met ? 'Meteo' : S.vista === 'casa' ? 'Pagina Casa' : 'Card';
+  $('#card-vuota').hidden = !!(c || ind || rap != null || met);
+  $('#card-vuota').textContent = S.vista === 'casa' ? 'Tocca nell\'anteprima un angolo, il pulsante al centro o il meteo per scegliere cosa mostrano.'
+    : S.vista === 'mie' ? 'Seleziona una card nell\'anteprima, oppure aggiungine una nuova.' : 'Questa pagina è fissa: si guarda ma non si modifica.';
+  $('#rap-edit').hidden = rap == null;
+  $('#meteo-edit').hidden = !met;
+  if (rap != null) renderRapido(rap);
+  if (met) renderMeteo();
   $('#card-edit').hidden = !c;
   $('#ind-edit').hidden = !ind;
   if (c) renderCard(c);
   if (ind) renderInd(ind);
 }
 
+/** Pagine che una scorciatoia può aprire: quelle fisse e le tue. */
+const destinazioni = () => [...Object.entries(S.ov.pagineFisse).map(([id, p]) => ({ id, ...p })), ...S.cfg.pagine.map(p => ({ id: `pagina:${p.id}`, nome: p.nome, icona: p.icona, colore: p.colore }))];
+const verso = id => { const { id: vai, nome, icona, colore } = destinazioni().find(d => d.id === id) ?? destinazioni()[0]; return { nome, icona, colore, vai, azione: '', entita: '' }; };
+const daEntita = e => { const { nome, icona, colore, azione, entita } = e.pulsante; return { nome: nome.slice(0, 20), icona, colore, vai: '', azione, entita }; };
+
+/** Le scorciatoie verso pagine che non ci sono più lasciano il posto vuoto. */
+function togliOrfane() {
+  const c = S.cfg.casa, orfana = r => r?.vai?.startsWith('pagina:') && !S.cfg.pagine.some(p => `pagina:${p.id}` === r.vai);
+  c.angoli = c.angoli.map(r => orfana(r) ? null : r);
+  if (orfana(c.centro)) c.centro = 'auto';
+}
+
+function renderRapido(posto) {
+  const r = rapidoCorrente(), tipo = r === 'auto' ? 'auto' : !r ? 'niente' : r.vai ? 'vai' : 'azione';
+  document.querySelectorAll('#r-tipo button').forEach(b => { b.classList.toggle('on', b.dataset.v === tipo); b.hidden = b.dataset.v === 'auto' && posto !== 'centro'; });
+  $('#r-nota').hidden = tipo === 'vai' || tipo === 'azione';
+  $('#r-nota').textContent = tipo === 'auto' ? 'Mostra il primo scenario delle tapparelle che non è già in atto.' : 'Il posto resta vuoto sul pannello.';
+  $('#r-pagina-l').hidden = tipo !== 'vai';
+  $('#r-entita').hidden = $('#r-azione-l').hidden = tipo !== 'azione';
+  $('#r-aspetto').hidden = tipo === 'auto' || tipo === 'niente';
+  $('#r-icona').parentElement.hidden = posto === 'centro';  // il pulsante al centro ha solo il nome
+  $('#r-apri').hidden = tipo !== 'vai';
+  if (tipo === 'vai') { $('#r-pagina').innerHTML = destinazioni().map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join(''); $('#r-pagina').value = r.vai; }
+  if (tipo === 'azione') {
+    const e = S.ent.find(x => x.entita === r.entita), az = [...new Set([r.azione, ...(e?.azioni ?? [])])];
+    $('#r-entita').innerHTML = `<b>${esc(e?.nome ?? r.entita)}</b><small>${esc(r.entita)}${e?.area ? ' · ' + esc(e.area) : ''} — cambia</small>`;
+    $('#r-azione').innerHTML = az.map(a => `<option>${esc(a)}</option>`).join(''); $('#r-azione').value = r.azione;
+    $('#r-azione-l').hidden = az.length < 2;
+  }
+  if (tipo === 'vai' || tipo === 'azione') {
+    $('#r-nome').maxLength = posto === 'centro' ? 20 : 12;
+    if (document.activeElement !== $('#r-nome')) $('#r-nome').value = r.nome;
+    $('#r-icona-i').className = `mdi mdi-${r.icona}`;
+    $('#r-colori').innerHTML = swatch(r.colore);
+  }
+}
+
+function renderMeteo() {
+  const m = S.cfg.casa.meteo;
+  $('#m-attivo').checked = m.attivo; $('#m-sfondo').checked = m.sfondo;
+  $('#m-sfondo-l').hidden = $('#m-fonti').hidden = !m.attivo;
+  const elenco = (att, prima, list) => `<option value="">${prima}</option>` + [...list, ...(att && !list.some(e => e.entita === att) ? [{ entita: att, nome: att }] : [])]
+    .map(e => `<option value="${esc(e.entita)}">${esc(e.nome)}${e.area ? ` (${esc(e.area)})` : ''}</option>`).join('');
+  const sensori = icona => S.ent.filter(e => e.dominio === 'sensor' && e.proposta.icona === icona);
+  const servizi = S.ent.filter(e => e.dominio === 'weather');
+  for (const [id, att, prima, list] of [['entita', m.entita, servizi.length ? 'Automatico' : 'Nessun servizio meteo trovato', servizi],
+    ['temperatura', m.temperatura, 'Dal servizio meteo', sensori('thermometer')], ['umidita', m.umidita, 'Dal servizio meteo', sensori('water-percent')]]) {
+    $(`#m-${id}`).innerHTML = elenco(att, prima, list); $(`#m-${id}`).value = att;
+  }
+}
+
 const maxPulsanti = c => (c.largo ? 4 : 2);
-const swatch = (att, bianco = true) => [...S.ov.colori, ...(bianco ? ['F1F5F9'] : [])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
+const swatch = (att, bianco = true) => [...new Set([...S.ov.colori, ...(bianco ? ['F1F5F9'] : []), ...(att ? [att] : [])])].map(k => `<button type="button" data-c="${k}" class="${k === att ? 'on' : ''}" style="background:#${k}" aria-label="Colore #${k}"></button>`).join('');
 
 function renderCard(c) {
   const e = S.ent.find(x => x.entita === c.entita);
@@ -303,20 +368,70 @@ function renderInd(ind) {
 /** Applica una modifica e ridisegna. */
 function modifica(fn) { fn(); render(); }
 
+/** Mostra una pagina fissa del pannello nell'anteprima. */
+function apriVista(v) { S.vista = v; S.sel = null; render(); }
+
 // ── selezione dall'anteprima ──
-$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; S.menu = false; render(); } });
+$('#pagine-fisse').addEventListener('click', ev => { const b = ev.target.closest('[data-vista]'); if (b) apriVista(b.dataset.vista); });
+$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; S.vista = 'mie'; render(); } });
 $('#lista-ind').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b) { S.sel = { tipo: 'ind', id: b.dataset.id }; render(); } });
+// scorrere di lato cambia pagina, nello stesso ordine del pannello
+let dito = null, scorso = false;
+$('#schermo').addEventListener('pointerdown', ev => { dito = { x: ev.clientX, y: ev.clientY }; scorso = false; });
+window.addEventListener('pointerup', ev => {
+  if (!dito) return;
+  const dx = ev.clientX - dito.x, dy = ev.clientY - dito.y; dito = null;
+  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+  scorso = true; setTimeout(() => { scorso = false; }, 50);
+  if (S.vista === 'riposo') return;
+  const ordine = ['casa', 'clima', 'scen', 'pappa', 'cam', ...S.cfg.pagine.map((_, i) => i), 'sis'];
+  const qui = S.vista === 'mie' ? S.pagina : { tapp: 'scen', menu: 'casa' }[S.vista] ?? S.vista;
+  const k = Math.max(0, ordine.indexOf(qui)), v = ordine[(k + (dx < 0 ? 1 : -1) + ordine.length) % ordine.length];
+  if (typeof v === 'number') { S.pagina = v; S.sel = null; S.vista = 'mie'; render(); } else apriVista(v);
+});
+window.addEventListener('pointercancel', () => { dito = null; });
+$('#schermo').addEventListener('dragstart', ev => ev.preventDefault());
 $('#schermo').addEventListener('click', ev => {
-  if (ev.target.closest('#p-casa')) { S.menu = true; S.sel = null; render(); return; }
-  if (ev.target.closest('.p-tondo.centro')) { S.menu = false; render(); return; }
-  const nav = ev.target.closest('[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; S.menu = false; render(); return; }
+  if (scorso) return;
+  const mod = ev.target.closest('[data-modifica]');
+  if (mod) { const m = mod.dataset.modifica; S.sel = m === 'meteo' ? { tipo: 'meteo' } : { tipo: 'rap', id: m }; renderAnteprima(); renderEditor(); return; }
+  if (ev.target.closest('#p-casa')) { apriVista('casa'); return; }
+  const t = S.vista === 'mie' ? null : Quadrante.tocco(ev.target);
+  if (t === 'comando') { toast('Dall\'anteprima i comandi non partono'); return; }
+  if (t === 'ridisegna') { renderAnteprima(); return; }
+  if (t) { apriVista(t); return; }
+  const nav = ev.target.closest('[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; S.vista = 'mie'; render(); return; }
   const card = ev.target.closest('.p-card'); if (card) { S.sel = { tipo: 'card', id: card.dataset.id }; renderAnteprima(); renderBarra(); renderEditor(); }
+});
+
+// ── scorciatoie e meteo di Casa ──
+$('#r-tipo').addEventListener('click', ev => {
+  const b = ev.target.closest('button'), r = rapidoCorrente(); if (!b) return;
+  if (b.dataset.v === 'azione') { if (!r?.entita) apriEntita('rap'); return; }
+  if (b.dataset.v === 'vai' && r?.vai) return;
+  modifica(() => mettiRapido(b.dataset.v === 'auto' ? 'auto' : b.dataset.v === 'niente' ? null : verso('clima')));
+});
+$('#r-pagina').addEventListener('change', ev => modifica(() => mettiRapido(verso(ev.target.value))));
+$('#r-entita').addEventListener('click', () => apriEntita('rap'));
+$('#r-azione').addEventListener('change', ev => modifica(() => { rapidoCorrente().azione = ev.target.value; }));
+$('#r-nome').addEventListener('input', ev => { const r = rapidoCorrente(); if (r?.colore) { r.nome = ev.target.value; renderAnteprima(); renderTesta(); } });
+$('#r-icona').addEventListener('click', () => apriIcone('rap'));
+$('#r-colori').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modifica(() => { rapidoCorrente().colore = b.dataset.c; }); });
+$('#r-base').addEventListener('click', () => modifica(() => { const p = postoRapido(), b = structuredClone(S.ov.casaBase); mettiRapido(p === 'centro' ? b.centro : b.angoli[Number(p)]); }));
+$('#r-apri').addEventListener('click', () => {
+  const v = rapidoCorrente()?.vai ?? '', i = S.cfg.pagine.findIndex(p => `pagina:${p.id}` === v);
+  if (i >= 0) { S.pagina = i; S.sel = null; S.vista = 'mie'; render(); } else apriVista(v);
+});
+for (const id of ['attivo', 'sfondo']) $(`#m-${id}`).addEventListener('change', ev => modifica(() => { S.cfg.casa.meteo[id] = ev.target.checked; }));
+for (const id of ['entita', 'temperatura', 'umidita']) $(`#m-${id}`).addEventListener('change', async ev => {
+  modifica(() => { S.cfg.casa.meteo[id] = ev.target.value; });
+  try { await aggiornaMeteo(); renderAnteprima(); } catch (e) { toast(e.message, true); }
 });
 
 // ── pagine ──
 $('#btn-pagina').addEventListener('click', () => modifica(() => {
   if (S.cfg.pagine.length >= S.ov.maxPagine) return;
-  S.menu = false;
+  S.vista = 'mie';
   S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', colore: S.ov.coloriPagine[S.cfg.pagine.length % S.ov.coloriPagine.length], card: [] });
   S.pagina = S.cfg.pagine.length - 1; S.sel = null;
   setTimeout(() => $('#pg-nome').select(), 0);
@@ -330,14 +445,15 @@ $('#pg-giu').addEventListener('click', () => spostaPagina(1));
 $('#pg-elimina').addEventListener('click', () => {
   const p = paginaCorrente(); if (!p) return;
   if (p.card.length && !confirm(`Eliminare la pagina "${p.nome}" con ${p.card.length} card?`)) return;
-  modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; });
+  modifica(() => {
+    S.cfg.pagine.splice(S.pagina, 1); togliOrfane(); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; if (!S.cfg.pagine.length) S.vista = 'casa'; });
 });
 $('#btn-pg-scenari').addEventListener('click', async () => {
   try {
     const { pagina } = await api('api/pronte/scenari');
     if (!pagina) { toast('Non ho trovato tapparelle in Home Assistant', true); return; }
     const conScenari = pagina.card.some(c => c.pulsanti.length);
-    modifica(() => { S.cfg.pagine.push(pagina); S.pagina = S.cfg.pagine.length - 1; S.sel = null; S.menu = false; });
+    modifica(() => { S.cfg.pagine.push(pagina); S.pagina = S.cfg.pagine.length - 1; S.sel = null; S.vista = 'mie'; });
     toast(conScenari ? 'Pagina creata: tocca una card per scegliere i suoi scenari' : 'Pagina creata, ma non ho trovato scenari: creali in NIDO Tapparelle', !conScenari);
   } catch (e) { toast(e.message, true); }
 });
@@ -347,7 +463,7 @@ $('#btn-pronte').addEventListener('click', async () => {
   try {
     const r = await api('api/pronte');
     if (!r.pagine.length) { toast('Non ho trovato luci, prese o scene in Home Assistant', true); return; }
-    modifica(() => { S.cfg.pagine = r.pagine; S.pagina = 0; S.sel = null; S.menu = false; });
+    modifica(() => { S.cfg.pagine = r.pagine; togliOrfane(); S.pagina = 0; S.sel = null; S.vista = 'mie'; });
     toast(`${r.pagine.length} pagine pronte: controllale e premi "Salva e invia"`);
   } catch (e) { toast(e.message, true); }
 });
@@ -434,13 +550,13 @@ $('#i-elimina').addEventListener('click', () => modifica(() => { const a = S.cfg
 const sceltaMultipla = () => S.entScopo === 'ind' && indCorrente()?.tipo === 'conteggio';
 /** Per un pulsante si mostrano solo le entità che si possono comandare, con gli scenari in cima. */
 const primaScenari = e => (e.entita.startsWith('button.nido_tapparelle_scenario_') ? 0 : 1);
-const entitaScelte = () => (S.entScopo !== 'puls' ? S.ent : S.ent.filter(e => e.azioni.length).sort((a, b) => primaScenari(a) - primaScenari(b)));
+const entitaScelte = () => (!['puls', 'rap'].includes(S.entScopo) ? S.ent : S.ent.filter(e => e.azioni.length).sort((a, b) => primaScenari(a) - primaScenari(b)));
 function apriEntita(scopo) {
   S.entScopo = scopo; S.dominio = null;
   $('#ent-cerca').value = '';
   $('#ent-sotto').textContent = sceltaMultipla()
     ? 'Tocca tutte le entità da contare (verranno contate quelle accese o aperte), poi chiudi.'
-    : scopo === 'puls' ? 'Scegli lo scenario, la scena, lo script o il comando da avviare.' : 'Dalle entità di Home Assistant, divise per stanza.';
+    : scopo === 'puls' || scopo === 'rap' ? 'Scegli lo scenario, la scena, lo script o il comando da avviare.' : 'Dalle entità di Home Assistant, divise per stanza.';
   const dom = [...new Set(entitaScelte().map(e => e.dominio))].sort((a, b) => (DOMINI_NOME[a] ?? a).localeCompare(DOMINI_NOME[b] ?? b, 'it'));
   $('#ent-domini').innerHTML = `<button type="button" class="chip on" data-d="">Tutte</button>` + dom.map(d => `<button type="button" class="chip" data-d="${d}">${esc(DOMINI_NOME[d] ?? d)}</button>`).join('');
   renderEntita();
@@ -487,6 +603,7 @@ $('#ent-lista').addEventListener('click', ev => {
     return;
   }
   $('#dlg-entita').close();
+  if (S.entScopo === 'rap') { modifica(() => { mettiRapido(daEntita(e)); S.stati[e.entita] = e.vista; }); return; }
   if (S.entScopo === 'puls') {
     const c = cardCorrente(); if (!c) return;
     modifica(() => { c.pulsanti ??= []; c.pulsanti[S.puls ?? c.pulsanti.length] = { ...e.pulsante }; S.stati[e.entita] = e.vista; });
@@ -515,7 +632,7 @@ function apriIcone(scopo) {
 }
 function renderIcone() {
   const q = $('#ico-cerca').value.trim().toLowerCase();
-  const att = S.icoScopo === 'pagina' ? paginaCorrente()?.icona : S.icoScopo === 'ind' ? indCorrente()?.icona : S.icoScopo === 'puls' ? cardCorrente()?.pulsanti?.[S.puls]?.icona : cardCorrente()?.icona;
+  const att = S.icoScopo === 'rap' ? rapidoCorrente()?.icona : S.icoScopo === 'pagina' ? paginaCorrente()?.icona : S.icoScopo === 'ind' ? indCorrente()?.icona : S.icoScopo === 'puls' ? cardCorrente()?.pulsanti?.[S.puls]?.icona : cardCorrente()?.icona;
   const list = S.ov.icone.filter(n => !q || n.includes(q) || (PAROLE[n] ?? '').includes(q));
   $('#ico-lista').innerHTML = list.map(n => `<button type="button" data-n="${esc(n)}" class="${n === att ? 'on' : ''}" title="${esc(n)}"><i class="mdi mdi-${esc(n)}"></i><small>${esc(PAROLE[n]?.split(' ')[0] ?? n)}</small></button>`).join('')
     || '<p class="note">Nessuna icona trovata.</p>';
@@ -525,7 +642,8 @@ $('#ico-lista').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-n]'); if (!b) return;
   $('#dlg-icona').close();
   modifica(() => {
-    if (S.icoScopo === 'pagina') paginaCorrente().icona = b.dataset.n;
+    if (S.icoScopo === 'rap') rapidoCorrente().icona = b.dataset.n;
+    else if (S.icoScopo === 'pagina') paginaCorrente().icona = b.dataset.n;
     else if (S.icoScopo === 'ind') indCorrente().icona = b.dataset.n;
     else if (S.icoScopo === 'puls') cardCorrente().pulsanti[S.puls].icona = b.dataset.n;
     else cardCorrente().icona = b.dataset.n;

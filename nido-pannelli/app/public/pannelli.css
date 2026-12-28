@@ -5,7 +5,7 @@
 .col-sx { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .editor { display: grid; grid-template-columns: 240px minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
 @media (max-width: 1100px) { .editor { grid-template-columns: 220px minmax(0, 1fr); } .col-card { grid-column: 1 / -1; } }
-@media (max-width: 720px) { .editor { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .editor { grid-template-columns: 1fr; } .col-anteprima, .col-card { order: -1; } }  /* sul telefono prima il pannello, poi ciò che si sta modificando */
 
 .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lista button { width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; font: inherit; padding: 9px 12px;
@@ -34,18 +34,18 @@
   border-radius: 18px; overflow: hidden; position: relative; font: 400 17px/1.25 Lexend, system-ui, sans-serif; }
 .p-tondo { position: absolute; left: 12px; top: 8px; width: 68px; height: 68px; border: 0; border-radius: 50%; padding: 0; background: rgba(255, 255, 255, .14); color: #F8FAFC;
   display: flex; align-items: center; justify-content: center; font-size: 32px; cursor: pointer; }
-.p-tondo.centro { left: 206px; top: 220px; }
 .p-schede { position: absolute; left: 92px; top: 8px; right: 0; height: 68px; padding-right: 16px; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .p-schede::-webkit-scrollbar { display: none; }
 .p-schede button { flex: none; height: 38px; border: 0; border-radius: 19px; padding: 0 14px 0 12px; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .14); color: #F8FAFC; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
 .p-schede button.on { color: #0B1730; }
 .p-schede .mdi { font-size: 24px; line-height: 1; }
 .p-voce { position: absolute; width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 8px 7px 0; color: #0B1730; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 17px Lexend, system-ui, sans-serif; cursor: pointer; }
-.p-voce:disabled { cursor: default; }
 .p-voce.lunga { font-size: 14px; }
 .p-voce span { max-width: 98px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-voce .mdi { font-size: 24px; line-height: 1; }
-.p-stato { position: absolute; left: 0; right: 0; top: 180px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #D3DDF0; font-size: 14px; }
+.p-voce.solo { padding-top: 0; text-align: center; }
+.p-voce.solo span { white-space: normal; }
+.p-stato { pointer-events: none; position: absolute; left: 0; right: 0; top: 180px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #D3DDF0; font-size: 14px; }
 .p-stato .mdi { font-size: 22px; line-height: 1; }
 .p-griglia { position: absolute; top: 84px; left: 0; right: 0; height: 396px; overflow-y: auto; scrollbar-width: thin; }
 .p-griglia-in { position: relative; }
@@ -90,6 +90,24 @@
 .chips .chip button:hover { color: var(--bad, #c33); }
 .ent-lista button.scelta { border-color: var(--accent); background: var(--accent-soft); }
 
+/* pagine fisse del pannello (quadrante.js) */
+.schermo button { -webkit-tap-highlight-color: transparent; }
+.q-svg { position: absolute; inset: 0; width: 480px; height: 480px; }
+.q-t { position: absolute; line-height: 1.25; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.q-t.q-vuoto { left: 105px; top: 54px; width: 270px; white-space: normal; color: #D3DDF0; font-size: 18px; }
+.q-ang { position: absolute; width: 88px; height: 88px; border: 0; border-radius: 50%; padding: 0; background: rgba(255, 255, 255, .14); font: 400 14px/18px Lexend, system-ui, sans-serif; cursor: pointer; }
+.q-ang .mdi { position: absolute; left: 0; right: 0; top: 17px; font-size: 32px; line-height: 32px; }
+.q-ang b { position: absolute; left: 0; right: 0; top: 55px; font-weight: 400; }
+.q-centro { position: absolute; left: 90px; top: 116px; width: 300px; height: 184px; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.q-pill { position: absolute; height: 56px; border: 0; border-radius: 28px; padding: 0 15px; color: #0B1730; font: 400 18px/1.25 Lexend, system-ui, sans-serif; cursor: pointer; }
+.q-pill span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-stanza { position: absolute; width: 112px; height: 72px; border: 0; padding: 10px 14px 0; background: none; text-align: left; display: flex; flex-direction: column; cursor: pointer; }
+.q-stanza.dx { text-align: right; align-items: flex-end; }
+.q-stanza small { font: 400 17px/24px Lexend, system-ui, sans-serif; }
+.q-stanza b { font: 500 22px/28px Lexend, system-ui, sans-serif; }
+#pagine-fisse .chip { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); cursor: pointer; }
+#pagine-fisse .chip.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
 /* firmware */
 .fw-stato p { margin: 0 0 8px; }
 .fw-stato small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -101,3 +119,15 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .puls-riga { display: flex; gap: 8px; align-items: center; }
 .puls-riga input { flex: 1; min-width: 0; }
 .puls-riga .mdi { font-size: 20px; }
+.schermo { touch-action: pan-y; }
+.q-ang b { padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-ang.muto .mdi { top: 28px; }
+.q-ang.acceso { box-shadow: inset 0 0 0 4px #F8FAFC; }
+.q-pill.acceso { box-shadow: inset 0 0 0 3px #F8FAFC; }
+.q-ang.sel, .q-pill.sel, .q-meteo.sel { outline: 3px solid #fff; outline-offset: 2px; }
+.q-ang.vuoto, .q-pill.vuoto, .q-meteo.vuoto { background: none; color: #D3DDF0; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .4); }
+.q-ang.vuoto .mdi { top: 28px; }
+.q-meteo { position: absolute; left: 140px; top: 98px; width: 200px; height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 16px; padding: 0; background: none; color: #F8FAFC; font: 400 18px/1.25 Lexend, system-ui, sans-serif; cursor: pointer; }
+.q-meteo .mdi { font-size: 24px; line-height: 24px; }
+.q-meteo span + .mdi { margin-left: 6px; }
+.q-meteo.vuoto { left: 180px; width: 120px; font-size: 14px; }

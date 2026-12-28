@@ -41,7 +41,9 @@ export class DemoHome implements Home {
     add(st('button.nido_pappa_0x54ef4410006a3925_dai_da_mangiare', 'unknown', { friendly_name: 'NIDO Pappa · Magiatoia Dai da mangiare' }));
     add(st('sensor.nido_pappa_0x54ef4410006a3925_prossimo_pasto', new Date(Date.now() + 3 * 3600_000).toISOString(), { friendly_name: 'Prossimo pasto', device_class: 'timestamp' }));
     add(st('person.simone', 'home', { friendly_name: 'Simone' }));
-    add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4 }));
+    add(st('sensor.balcone_temperature', '8.7', { friendly_name: 'Sensore Balcone Temperatura', device_class: 'temperature', unit_of_measurement: '°C' }));
+    add(st('sensor.balcone_humidity', '64', { friendly_name: 'Sensore Balcone Umidità', device_class: 'humidity', unit_of_measurement: '%' }));
+    add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4, humidity: 71 }));
     add(st('binary_sensor.finestra_cucina', 'on', { friendly_name: 'Finestra cucina', device_class: 'window' }), 'cucina');
     add(st('update.nido_clima_update', 'on', { friendly_name: 'NIDO Clima Update', latest_version: '0.8.4' }));
     add(st('sensor.nido_clima_impianto', 'acceso', { friendly_name: 'Impianto di riscaldamento' }));
@@ -53,6 +55,23 @@ export class DemoHome implements Home {
     add(st(`sensor.${P}_crocchette_rimaste`, '217', { friendly_name: 'NIDO Pappa · Magiatoia Crocchette rimaste' }));
     add(st(`binary_sensor.${P}_crocchette_in_esaurimento`, 'on', { friendly_name: 'NIDO Pappa · Magiatoia Crocchette in esaurimento', device_class: 'problem' }));
     add(st(`switch.${P}_programma_pasti`, 'on', { friendly_name: 'NIDO Pappa · Magiatoia Programma pasti' }));
+    const fra = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    const alle = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    add(st('sun.sun', 'above_horizon', { friendly_name: 'Sole', next_rising: alle(7, 37), next_setting: alle(16, 43) }));
+    add(st('sensor.sensore_cucina_temperature', '19.8', { friendly_name: 'Sensore Cucina Temperatura', device_class: 'temperature', unit_of_measurement: '°C' }), 'cucina');
+    add(st('sensor.nido_tapparelle_prossimo_movimento', fra(540), { friendly_name: 'NIDO Tapparelle Prossimo movimento', device_class: 'timestamp' }));
+    add(st('switch.nido_tapparelle_tapparella_soggiorno_automatica', 'on', { friendly_name: 'NIDO Tapparelle Soggiorno automatica' }));
+    add(st('switch.nido_tapparelle_protezione_dal_sole', 'off', { friendly_name: 'NIDO Tapparelle Protezione dal sole' }));
+    add(st(`sensor.${P}_crocchette_oggi`, '38', { friendly_name: 'NIDO Pappa · Magiatoia Crocchette oggi' }));
+    add(st(`sensor.${P}_livello_serbatoio`, '72', { friendly_name: 'NIDO Pappa · Magiatoia Livello serbatoio' }));
+    add(st('sensor.nido_camera_ultimo_movimento', fra(-90), { friendly_name: 'NIDO Camera Ultimo movimento', device_class: 'timestamp' }));
+    add(st('select.nido_camera_registra', 'Movimento', { friendly_name: 'NIDO Camera Registra' }));
+    add(st('select.nido_camera_notifica', 'Persone', { friendly_name: 'NIDO Camera Notifica' }));
+    add(st('switch.nido_camera_registrazione_e_notifiche', 'on', { friendly_name: 'NIDO Camera Registrazione e notifiche' }));
+    for (const [e, v] of [['sensor.nido_pannello_batteria', '84'], ['binary_sensor.nido_pannello_batteria_collegata', 'on'], ['sensor.nido_pannello_stato_alimentazione', 'In carica'],
+      ['binary_sensor.nido_pannello_alimentazione_usb', 'on'], ['sensor.nido_pannello_segnale_wi_fi', '-58'], ['sensor.nido_pannello_acceso_da', '190000'], ['number.nido_pannello_luminosita', '80']] as const)
+      add(st(e, v, { friendly_name: e.split('.')[1].replace(/_/g, ' ') }));
+    add(st('media_player.nido_pannello_altoparlante', 'idle', { friendly_name: 'Altoparlante', volume_level: 0.6 }));
     add(st('sensor.nido_camera_movimenti_oggi', '0', { friendly_name: 'NIDO Camera Movimenti oggi' }));
     add(st('button.nido_camera_scatta_foto', 'unknown', { friendly_name: 'NIDO Camera Scatta foto' }));
   }
@@ -64,7 +83,7 @@ export class DemoHome implements Home {
   areaOf(e: string) { const a = this.area.get(e); return a ? this.areaList.find(x => x.id === a)?.name ?? null : null; }
   onChange(cb: (e: string, n: HAState | undefined) => void) { this.changeCbs.push(cb); }
   onEvent() { /* nessun evento nel demo */ }
-  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {} } }; }
+  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {}, nido_pannello_meteo: {} } }; }
   notifiche() { return this.notif; }
   onNotifiche(cb: () => void) { this.notifCbs.push(cb); }
 

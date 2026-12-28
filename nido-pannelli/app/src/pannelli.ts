@@ -4,10 +4,11 @@ import type { Store } from './db.js';
 import type { Options } from './config.js';
 import { ICONE } from './icone.js';
 import { COLORI, COLORI_PAGINE, SFONDI, coloreAttuale, eScenario, maxPulsanti, nomeScenario, vista, type CardCfg, type PulsanteCfg, type TipoCard } from './formato.js';
+import { casaBase, casaPerIlPannello, entitaCasa, meteoDi, sanitizzaCasa, type CasaCfg } from './casa.js';
 import { barraVuota, calcolaBarra, sanitizzaBarra, testoSemplice, type BarraCfg } from './barra.js';
 
 export interface PaginaCfg { id: string; nome: string; icona: string; colore: string; card: CardCfg[] }
-export interface PannelloCfg { pagine: PaginaCfg[]; barra: BarraCfg }
+export interface PannelloCfg { pagine: PaginaCfg[]; barra: BarraCfg; casa: CasaCfg }
 
 /** Pagine nel menu del pannello (la sesta voce è Sistema). */
 export const MAX_PAGINE = 5;
@@ -17,6 +18,7 @@ export interface PannelloInfo {
   nome: string;          // es. "nido-pannello"
   trovato: boolean;      // il pannello espone i servizi in Home Assistant
   barra: boolean;        // il firmware ha la barra in alto (azione _barra); il Quadrante non ce l'ha
+  meteo: boolean;        // il firmware mostra meteo e scorciatoie scelte (azione _meteo)
   notifiche: boolean;    // il firmware mostra l'elenco delle notifiche (azione _notifiche)
   ultimoInvio: number | null;
   ultimaRichiesta: number | null;
@@ -27,7 +29,7 @@ export interface PannelloInfo {
 const NESSUN_NUMERO = -9999;
 const TIPI: TipoCard[] = ['interruttore', 'pulsante', 'sensore', 'tapparella', 'clima', 'scenari'];
 const ENTITA = /^[a-z_]+\.[a-z0-9_]+$/, AZIONE = /^[a-z_]+\.[a-z_]+$/;
-const vuoto = (): PannelloCfg => ({ pagine: [], barra: barraVuota() });
+const vuoto = (): PannelloCfg => ({ pagine: [], barra: barraVuota(), casa: casaBase() });
 
 const idCasuale = () => Math.random().toString(36).slice(2, 10);
 const testo = (v: unknown, max: number, def = '') => String(v ?? def).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) || def;
@@ -60,7 +62,7 @@ export function sanitizza(raw: any): PannelloCfg {
     pagine.push({ id: testo(p?.id, 20) || idCasuale(), nome: testo(p?.nome, 24, 'Pagina'), icona: ICONE[p?.icona] ? String(p.icona) : 'view-dashboard',
       colore: coloreAttuale(String(p?.colore), COLORI_PAGINE[pagine.length % COLORI_PAGINE.length]), card });
   }
-  return { pagine, barra: sanitizzaBarra(raw?.barra ?? {}) };
+  return { pagine, barra: sanitizzaBarra(raw?.barra ?? {}), casa: sanitizzaCasa(raw?.casa, pagine.map(p => p.id)) };
 }
 
 /** La configurazione come la legge il firmware: icone in codice, chiavi brevi. */
@@ -68,6 +70,7 @@ export function perIlPannello(cfg: PannelloCfg): string {
   return JSON.stringify({
     v: 2,
     barra: { wifi: cfg.barra.wifi, batteria: cfg.barra.batteria },
+    casa: casaPerIlPannello(cfg.casa, cfg.pagine.map(p => p.id)),
     pagine: cfg.pagine.map(p => ({
       nome: p.nome, icona: ICONE[p.icona] ?? ICONE['view-dashboard'], colore: p.colore, sfondo: SFONDI[p.colore] ?? SFONDI['38BDF8'],
       card: p.card.map(c => {
@@ -102,6 +105,7 @@ export class Pannelli {
   private invii = new Map<string, Promise<void>>();
   private barraInviata = new Map<string, string>();
   private notificheInviate = new Map<string, string>();
+  private meteoInviato = new Map<string, string>();
   private timerBarra?: NodeJS.Timeout;
 
   constructor(private home: Home, private store: Store, private opts: Options, private log: (m: string) => void) {
@@ -114,7 +118,7 @@ export class Pannelli {
   }
 
   private nuovaInfo(slug: string, trovato: boolean): PannelloInfo {
-    return { slug, nome: slug.replace(/_/g, '-'), trovato, barra: false, notifiche: false, ultimoInvio: null, ultimaRichiesta: null, errore: null };
+    return { slug, nome: slug.replace(/_/g, '-'), trovato, barra: false, meteo: false, notifiche: false, ultimoInvio: null, ultimaRichiesta: null, errore: null };
   }
 
   /** Cerca i pannelli: dispositivi ESPHome che espongono i servizi <slug>_dashboard e <slug>_stato. */
@@ -129,6 +133,7 @@ export class Pannelli {
     for (const i of this.info.values()) {
       i.trovato = trovati.includes(i.slug);
       i.barra = esp.includes(`${i.slug}_barra`);
+      i.meteo = esp.includes(`${i.slug}_meteo`);
       i.notifiche = esp.includes(`${i.slug}_notifiche`);
     }
   }
@@ -151,7 +156,8 @@ export class Pannelli {
   }
 
   private entitaDi(slug: string) {
-    return new Set(this.config(slug).pagine.flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])));
+    const c = this.config(slug);
+    return new Set([...entitaCasa(c.casa), ...c.pagine.flatMap(p => p.card.flatMap(x => [x.entita, ...(x.pulsanti ?? []).map(b => b.entita)]))]);
   }
 
   /** Manda al pannello configurazione e stati di tutte le entità usate. */
@@ -170,6 +176,8 @@ export class Pannelli {
       for (const e of this.entitaDi(slug)) await this.inviaStato(slug, e);
       this.barraInviata.delete(slug);
       this.notificheInviate.delete(slug);
+      this.meteoInviato.delete(slug);
+      await this.inviaMeteo(slug);
       await this.inviaBarra(slug);
       await this.inviaNotifiche(slug);
       info.ultimoInvio = Date.now();
@@ -187,6 +195,16 @@ export class Pannelli {
     await this.home.callService('esphome', `${slug}_stato`, {
       entita, testo: v.testo, sotto: v.sotto, attivo: v.attivo, numero: v.numero ?? NESSUN_NUMERO,
     });
+  }
+
+  /** Meteo e sfondo della pagina Casa, solo se sono cambiati. */
+  private async inviaMeteo(slug: string) {
+    if (!this.info.get(slug)?.meteo) return;
+    const m = meteoDi(this.home, this.config(slug).casa.meteo);
+    const dati = { ...m, icona: ICONE[m.icona] ?? '' }, chiave = JSON.stringify(dati);
+    if (this.meteoInviato.get(slug) === chiave) return;
+    await this.home.callService('esphome', `${slug}_meteo`, dati);
+    this.meteoInviato.set(slug, chiave);
   }
 
   /** Manda gli indicatori solo se sono cambiati. */
@@ -210,14 +228,14 @@ export class Pannelli {
     this.notificheInviate.set(slug, json);
   }
 
-  /** Ricalcola barra e notifiche di tutti i pannelli (raggruppando i cambi ravvicinati). */
+  /** Ricalcola meteo, barra e notifiche di tutti i pannelli (raggruppando i cambi ravvicinati). */
   aggiornaBarre() {
     if (this.timerBarra) return;
     this.timerBarra = setTimeout(async () => {
       this.timerBarra = undefined;
-      for (const slug of this.cfg.keys()) {
+      for (const slug of this.info.keys()) {  // anche i pannelli senza pagine salvate hanno il meteo
         if (!this.info.get(slug)?.trovato) continue;
-        try { await this.inviaBarra(slug); await this.inviaNotifiche(slug); }
+        try { await this.inviaMeteo(slug); await this.inviaBarra(slug); await this.inviaNotifiche(slug); }
         catch (err) { const i = this.info.get(slug); if (i) i.errore = err instanceof Error ? err.message : String(err); }
       }
     }, 800);
