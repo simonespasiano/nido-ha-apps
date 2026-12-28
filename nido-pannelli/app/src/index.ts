@@ -11,6 +11,7 @@ import { MAX_PAGINE, Pannelli, vistaIn } from './pannelli.js';
 import { PRESET } from './barra.js';
 import { datiQuadrante } from './quadrante.js';
 import { paginePronte, paginaScenari } from './pronte.js';
+import { PAGINE_FISSE, casaBase, meteoDi, sanitizzaCasa } from './casa.js';
 import { ICONE } from './icone.js';
 import { COLORI, COLORI_PAGINE, SFONDI, azioniPossibili, proposta, pulsanteProposto } from './formato.js';
 
@@ -41,7 +42,7 @@ async function main() {
   setInterval(() => pannelli.scopri().catch(() => undefined), 5 * 60_000);
   // All'avvio dell'app ogni pannello riceve subito le sue pagine
   setTimeout(() => {
-    for (const p of pannelli.elenco()) if (p.trovato && p.config.pagine.length) pannelli.invia(p.slug, 'avvio dell\'app');
+    for (const p of pannelli.elenco()) if (p.trovato) pannelli.invia(p.slug, 'avvio dell\'app');
   }, 3000);
   log(`NIDO Pannelli ${VERSION} avviata${DEMO ? ' (demo)' : ''} — ${pannelli.elenco().length} pannelli`);
 
@@ -50,11 +51,14 @@ async function main() {
   app.get('/api/overview', () => ({
     version: VERSION, demo: DEMO, ha: { kind: home.kind, connected: home.connected },
     pannelli: pannelli.elenco(), icone: Object.keys(ICONE), colori: COLORI, sfondi: SFONDI, coloriPagine: COLORI_PAGINE, maxPagine: MAX_PAGINE, preset: PRESET,
-    notifiche: home.notifiche().length,
+    notifiche: home.notifiche().length, pagineFisse: PAGINE_FISSE, casaBase: casaBase(),
   }));
 
   // Stati delle pagine fisse del pannello, per l'anteprima
   app.get('/api/quadrante', (_p, q) => datiQuadrante(home, (q.get('p') ?? '').replace(/[^a-z0-9_]/g, '')));
+
+  // Meteo di Casa con le scelte dell'editor, anche se non sono ancora salvate
+  app.get('/api/meteo', (_p, q) => meteoDi(home, sanitizzaCasa({ meteo: { entita: q.get('e'), temperatura: q.get('t'), umidita: q.get('u') } }, []).meteo));
 
   app.get('/api/entities', () => home.states()
     .filter(s => DOMINI.has(s.entity_id.split('.')[0]))

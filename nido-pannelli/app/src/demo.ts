@@ -41,7 +41,9 @@ export class DemoHome implements Home {
     add(st('button.nido_pappa_0x54ef4410006a3925_dai_da_mangiare', 'unknown', { friendly_name: 'NIDO Pappa · Magiatoia Dai da mangiare' }));
     add(st('sensor.nido_pappa_0x54ef4410006a3925_prossimo_pasto', new Date(Date.now() + 3 * 3600_000).toISOString(), { friendly_name: 'Prossimo pasto', device_class: 'timestamp' }));
     add(st('person.simone', 'home', { friendly_name: 'Simone' }));
-    add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4 }));
+    add(st('sensor.balcone_temperature', '8.7', { friendly_name: 'Sensore Balcone Temperatura', device_class: 'temperature', unit_of_measurement: '°C' }));
+    add(st('sensor.balcone_humidity', '64', { friendly_name: 'Sensore Balcone Umidità', device_class: 'humidity', unit_of_measurement: '%' }));
+    add(st('weather.casa', 'partlycloudy', { friendly_name: 'Meteo casa', temperature: 9.4, humidity: 71 }));
     add(st('binary_sensor.finestra_cucina', 'on', { friendly_name: 'Finestra cucina', device_class: 'window' }), 'cucina');
     add(st('update.nido_clima_update', 'on', { friendly_name: 'NIDO Clima Update', latest_version: '0.8.4' }));
     add(st('sensor.nido_clima_impianto', 'acceso', { friendly_name: 'Impianto di riscaldamento' }));
@@ -81,7 +83,7 @@ export class DemoHome implements Home {
   areaOf(e: string) { const a = this.area.get(e); return a ? this.areaList.find(x => x.id === a)?.name ?? null : null; }
   onChange(cb: (e: string, n: HAState | undefined) => void) { this.changeCbs.push(cb); }
   onEvent() { /* nessun evento nel demo */ }
-  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {} } }; }
+  async services() { return { esphome: { nido_pannello_dashboard: {}, nido_pannello_stato: {}, nido_pannello_meteo: {} } }; }
   notifiche() { return this.notif; }
   onNotifiche(cb: () => void) { this.notifCbs.push(cb); }
 

@@ -36,12 +36,15 @@ ESPHome non permette ad altre app di avviare la compilazione, per questo l'ultim
 ## Come si usa
 
 - **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine (al massimo 5). Sul pannello sono i cerchi del menu, che si apre toccando il centro della pagina Casa; l'ultimo cerchio è sempre *Sistema*.
-- **Pagine fisse del pannello**: Casa, Clima, Scenari, Tapparella, Pappa, Camera, Sistema e Riposo fanno parte del firmware. Le apri dall'elenco sotto le tue pagine, per vederle; non si modificano. Se le avevi ricreate tra le tue, puoi eliminarle.
+- **Scorciatoie di Casa**: apri Casa e tocca nell'anteprima un angolo o il pulsante al centro. *Apre una pagina* porta a una pagina fissa o a una delle tue; *Manda un comando* accende una luce, avvia una scena, uno script o uno scenario; *Niente* lascia il posto vuoto. Il pulsante al centro può anche restare su *Prossimo scenario* delle tapparelle. *Rimetti com'era* torna alla scelta di fabbrica.
+- **Meteo di Casa**: tocca la riga del meteo. *Automatico* usa il primo servizio meteo di Home Assistant; temperatura e umidità possono venire da un tuo sensore esterno. *Lo sfondo segue il tempo* disegna sole, nuvole, pioggia, neve o nebbia dietro al quadrante.
+- **Scorrere di lato** cambia pagina, sul pannello e nell'anteprima: Casa, Clima, Scenari, Pappa, Camera, le tue pagine, Sistema e di nuovo Casa.
+- **Pagine fisse del pannello**: Casa, Clima, Scenari, Tapparella, Pappa, Camera, Sistema e Riposo fanno parte del firmware. Le apri dall'elenco sotto le tue pagine, per vederle; a parte Casa non si modificano. Se le avevi ricreate tra le tue, puoi eliminarle.
 - **Pagine NIDO pronte**: *Usa le pagine NIDO pronte* crea Luci, Prese, Scene e Casa con le entità trovate. Poi le modifichi come vuoi.
 - **Scenari di ogni tapparella**: crea una pagina con una card per tapparella e due scenari ciascuna. Se il nome di uno scenario contiene quello della tapparella o della stanza ("Cucina notte") lo mette lì, altrimenti propone i primi due. Uno scenario muove tutte le tapparelle che hai scelto in NIDO Tapparelle: per comandarne una sola serve uno scenario con solo quella.
 - **Colore della pagina**: colora la scheda in alto, il cerchio del menu e il fondo.
 - **Card**: *+ Aggiungi card* apre l'elenco delle entità di Home Assistant, diviso per stanza. Tipo, azione, icona e colore vengono proposti in base all'entità e si possono cambiare.
-- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Parte da Casa con il quadrante: tocca i cerchi per girare tra le pagine. Nelle tue pagine tocca una card o il nome di una pagina per modificarli.
+- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Parte da Casa con il quadrante: scorri di lato per girare tra le pagine. Nelle tue pagine tocca una card o il nome di una pagina per modificarli.
 - Nell'anello di Casa il riscaldamento già acceso oggi e i pasti precedenti all'ultimo si vedono solo sul pannello, che li tiene a mente da sé.
 - **Salva e invia** manda le pagine al pannello. Il pannello si aggiorna in pochi secondi.
 

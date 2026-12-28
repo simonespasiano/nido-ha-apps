@@ -87,9 +87,62 @@ const Quadrante = (() => {
   const avviso = d => si(d.pappa_problema) || si(d.pappa_esaurimento) || si(d.pappa_manutenzione);
   const scaldaCasa = d => STANZE.some(([k]) => si(d[`scalda_${k}`]));
 
+  // ── sfondo di Casa che segue il meteo: colori e forme come Quadrante::cielo() nel firmware ──
+  const CIELI = {
+    sunny: ['14508F', '2A74B3', 's'], 'clear-night': ['0A1236', '1C2B6B', 't'], partlycloudy: ['1D5080', '336A9A', 'p'], cloudy: ['33465F', '4A5F78', 'n'],
+    rainy: ['1B3350', '33526E', 'g'], pouring: ['14263D', '2A4560', 'd'], lightning: ['231B45', '3F3560', 'l'], 'lightning-rainy': ['231B45', '3F3560', 'l'],
+    snowy: ['3A587D', '557499', 'v'], 'snowy-rainy': ['2B4566', '466484', 'm'], hail: ['2B4566', '466484', 'r'], fog: ['4A5866', '64717D', 'b'],
+    windy: ['1F5673', '34708A', 'w'], 'windy-variant': ['1F5673', '34708A', 'w'],
+  };
+  const mescola = (a, b, parte) => [0, 2, 4].map(i => Math.floor((parseInt(a.slice(i, i + 2), 16) * (100 - parte) + parseInt(b.slice(i, i + 2), 16) * parte) / 100).toString(16).padStart(2, '0')).join('');
+  function cielo(m) {
+    let [alto, basso, d] = CIELI[m?.cielo] ?? ['1C2B6B', '1C2B6B', ''];
+    const notte = !!m?.notte;
+    if (notte && d === 's') [alto, basso, d] = CIELI['clear-night'];
+    else if (notte && d && d !== 't') { alto = mescola(alto, '0A1236', 60); basso = mescola(basso, '0A1236', 60); }
+    const sfondo = `linear-gradient(#${alto}, #${basso})`;
+    let c = '';
+    const macchia = (x, y, w, h, colore, opa = 255) => { c += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" fill="${colore}" fill-opacity="${(opa / 255).toFixed(2)}"/>`; };
+    const nuvola = (x, y, k) => { const col = `#${mescola(basso, 'FFFFFF', notte ? 7 : 12)}`; macchia(x, y + 5 * k, 20 * k, 6 * k, col); macchia(x + 2 * k, y + 2 * k, 8 * k, 8 * k, col); macchia(x + 7 * k, y - 2 * k, 10 * k, 10 * k, col); };
+    const scritte = (x, y) => x > 112 && x < 366 && y > 78 && y < 292;
+    const semina = (n, ax, bx, ay, by, fn) => { for (let i = 0; i < n; i++) { const x = (i * ax + bx) % 480, y = (i * ay + by) % 480; if (!scritte(x, y)) fn(i, x, y); } };
+    if (d === 's' || (d === 'p' && !notte)) {
+      const x = d === 's' ? 240 : 330, y = d === 's' ? 60 : 110;
+      for (const [r, o] of [[150, 20], [105, 26], [62, 40]]) macchia(x - r, y - r, r * 2, r * 2, GIALLO, o);
+    }
+    if (d === 't' || (d === 'p' && notte)) semina(36, 97, 30, 61, 17, (i, x, y) => macchia(x, y, i % 3 ? 3 : 5, i % 3 ? 3 : 5, '#fff', i % 2 ? 90 : 150));
+    if ('pnlgd'.includes(d) && d) { nuvola(-20, 90, 9); nuvola(290, d === 'p' ? 270 : 60, 10); if (d === 'n') nuvola(150, 330, 11); }
+    if ('gdlm'.includes(d) && d) semina(d === 'd' ? 56 : d === 'm' ? 20 : 38, 97, 30, 61, 17, (i, x, y) => macchia(x, y, 3, d === 'd' ? 26 : 18, '#9CCBFF', 95));
+    if ('vmr'.includes(d) && d) semina(d === 'm' ? 20 : 44, 113, 60, 71, 40, (i, x, y) => { const g = d === 'r' ? 7 : 5 + i % 3 * 2; macchia(x, y, g, g, '#fff', 120); });
+    if (d === 'b') for (let i = 0; i < 8; i++) macchia(i % 2 ? 60 : -30, 24 + i * 58, 450, 22, '#fff', 26);
+    if (d === 'w') for (let i = 0; i < 9; i++) macchia((i * 137 + 20) % 330 - 20, 30 + i * 50, 120 + i % 3 * 60, 5, '#fff', 45);
+    return { sfondo, disegno: c, alto: `#${alto}`, attivo: !!d };
+  }
+
+  /** Scorciatoia scelta nell'editor: `modifica` è il posto (0-3 gli angoli, 'centro'). */
+  function rapido(r, posto, d, x) {
+    const scelta = x.sel === String(posto) ? ' sel' : '', acceso = r?.entita && x.stati[r.entita]?.attivo ? ' acceso' : '';
+    const colore = r && (r.vai === 'pappa' && avviso(d) ? '#F87171' : `#${esc(r.colore)}`);
+    if (posto === 'centro') {
+      if (!r) return `<button type="button" class="q-pill vuoto${scelta}" data-modifica="centro" style="left:145px;top:306px;width:190px"><span>+ Pulsante</span></button>`;
+      return `<button type="button" class="q-pill${scelta}${acceso}" data-modifica="centro" style="left:145px;top:306px;width:190px;background:${colore};font-size:22px;font-weight:500"><span>${esc(r.nome)}</span></button>`;
+    }
+    const [px, py] = Object.values(POS)[posto];
+    if (!r) return `<button type="button" class="q-ang vuoto${scelta}" data-modifica="${posto}" style="left:${px}px;top:${py}px" aria-label="Angolo vuoto: scegli una scorciatoia"><i class="mdi mdi-plus"></i></button>`;
+    return `<button type="button" class="q-ang${scelta}${acceso}${r.nome ? '' : ' muto'}" data-modifica="${posto}" style="left:${px}px;top:${py}px;background:${colore};color:${SCURO}"><i class="mdi mdi-${esc(r.icona)}"></i><b>${esc(r.nome)}</b></button>`;
+  }
+  function meteo(x) {
+    const m = x.meteo ?? {}, scelta = x.sel === 'meteo' ? ' sel' : '';
+    const spento = !x.casa.meteo.attivo || !(m.icona || m.temperatura || m.umidita);
+    const giallo = ['weather-sunny', 'weather-night', 'weather-partly-cloudy', 'weather-night-partly-cloudy'].includes(m.icona);
+    return `<button type="button" class="q-meteo${scelta}${spento ? ' vuoto' : ''}" data-modifica="meteo" aria-label="Meteo">${spento ? '+ Meteo'
+      : (m.icona ? `<i class="mdi mdi-${esc(m.icona)}" style="color:${giallo ? GIALLO : '#BAE6FD'}"></i>` : '') + `<span>${esc(m.temperatura)}</span>`
+        + (m.umidita ? `<i class="mdi mdi-water-percent" style="color:#7DD3FC"></i><span>${esc(m.umidita)}</span>` : '')}</button>`;
+  }
+
   // ── pagine ──
   const disegna = {
-    casa(d) {
+    casa(d, pagine, x) {
       const adesso = new Date(), m = minuti(adesso), alba = minuti(data(d.alba)), tram = minuti(data(d.tramonto));
       const q = Math.floor(m / 15) * 15, ultimo = data(d.pappa_ultimo);
       const evento = () => {
@@ -100,16 +153,15 @@ const Quadrante = (() => {
         if (t && (!p || data(d.tapp_prossimo) < data(d.pappa_prossimo))) return `Tapparella ${t}`;
         return p ? `Pappa ${p}` : 'Tutto in ordine';
       };
-      const preferito = scenari(d).find(s => !s.attivo);
-      return svg(traccia() + (alba >= 0 && tram > alba ? arco(209, 30, '#3B82F6', oraGradi(alba), oraGradi(tram)) : '')
+      const preferito = scenari(d).find(s => !s.attivo), c = x.casa, sky = cielo(c.meteo.attivo && c.meteo.sfondo ? x.meteo : null);
+      const centro = c.centro === 'auto' ? (preferito ? { nome: preferito.nome, colore: '2DD4BF' } : null) : c.centro;
+      return svg(sky.disegno + traccia() + (alba >= 0 && tram > alba ? arco(209, 30, sky.attivo ? '#7DD3FC' : '#3B82F6', oraGradi(alba), oraGradi(tram)) : '')
           + (scaldaCasa(d) ? arco(171, 7, ARANCIO, oraGradi(q), oraGradi(Math.max(m, q + 4)), true) : '')
-          + (oggi(ultimo) ? punto(minuti(ultimo), true) : '') + punto(minuti(data(d.pappa_prossimo)), false, FONDO.casa) + lancetta())
-        + testo(124, 18, GRIGIO, `${adesso.toLocaleDateString('it-IT', { weekday: 'long' })} ${adesso.getDate()}`) + ora(150, hm(adesso))
+          + (oggi(ultimo) ? punto(minuti(ultimo), true) : '') + punto(minuti(data(d.pappa_prossimo)), false, sky.alto) + lancetta())
+        + testo(132, 18, GRIGIO, `${adesso.toLocaleDateString('it-IT', { weekday: 'long' })} ${adesso.getDate()}`) + ora(154, hm(adesso))
         + testo(260, 18, avviso(d) ? '#FDE047' : '#fff', evento())
         + '<button type="button" class="q-centro" data-vai="menu" aria-label="Apri il menu"></button>'
-        + (preferito ? `<button type="button" class="q-pill" data-cmd style="left:145px;top:306px;width:190px;background:${TURCHESE};font-size:22px;font-weight:500"><span>${esc(preferito.nome)}</span></button>` : '')
-        + angolo('TL', 'fire', 'Clima', { vai: 'clima', colore: ARANCIO }) + angolo('TR', 'window-shutter', 'Scenari', { vai: 'scen', colore: TURCHESE })
-        + angolo('BL', 'cat', 'Pappa', { vai: 'pappa', colore: avviso(d) ? '#F87171' : GIALLO }) + angolo('BR', 'camera', 'Camera', { vai: 'cam', colore: LILLA });
+        + meteo(x) + rapido(centro, 'centro', d, x) + c.angoli.map((r, i) => rapido(r, i, d, x)).join('');
     },
     clima(d) {
       const [k, nome] = STANZE[stato.stanza], sp = num(d[`sp_${k}`]), t = num(d[`t_${k}`]), scalda = si(d[`scalda_${k}`]);
@@ -182,7 +234,9 @@ const Quadrante = (() => {
 
   return {
     PAGINE, FONDO,
-    html: (vista, dati, pagine) => disegna[vista](dati, pagine),
+    /** `extra`: { casa, meteo, stati, sel } servono alla pagina Casa. */
+    html: (vista, dati, pagine, extra) => disegna[vista](dati, pagine, extra),
+    fondo: (vista, extra) => vista === 'casa' && extra.casa.meteo.attivo && extra.casa.meteo.sfondo ? cielo(extra.meteo).sfondo : FONDO[vista],
     /** Gestisce un tocco: la pagina da aprire, 'ridisegna', 'comando' oppure null. */
     tocco(el) {
       const b = el.closest('[data-vai],[data-stanza],[data-modo],[data-altri],[data-cmd]');

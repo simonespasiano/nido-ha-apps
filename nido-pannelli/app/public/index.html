@@ -132,6 +132,45 @@
           </div>
         </div>
 
+        <div id="rap-edit" hidden>
+          <div class="f-sec">
+            <h3>Al tocco</h3>
+            <div class="seg" id="r-tipo" role="group" aria-label="Cosa fa la scorciatoia">
+              <button type="button" data-v="auto">Prossimo scenario</button>
+              <button type="button" data-v="vai">Apre una pagina</button>
+              <button type="button" data-v="azione">Manda un comando</button>
+              <button type="button" data-v="niente">Niente</button>
+            </div>
+            <p class="note" id="r-nota"></p>
+            <label class="campo" id="r-pagina-l">Pagina <select id="r-pagina"></select></label>
+            <button class="btn ent-btn" id="r-entita" type="button"></button>
+            <label class="campo" id="r-azione-l">Comando <select id="r-azione"></select></label>
+          </div>
+          <div class="f-sec" id="r-aspetto">
+            <h3>Aspetto</h3>
+            <label class="campo">Nome <input type="text" id="r-nome"></label>
+            <div class="f-row"><button class="btn" id="r-icona" type="button"><i class="mdi" id="r-icona-i"></i> Cambia icona</button></div>
+            <div class="colori" id="r-colori" role="group" aria-label="Colore"></div>
+          </div>
+          <div class="f-sec"><div class="f-row">
+            <button class="btn small" id="r-apri" type="button">Vedi la pagina</button>
+            <button class="btn small" id="r-base" type="button">Rimetti com'era</button>
+          </div></div>
+        </div>
+
+        <div id="meteo-edit" hidden>
+          <div class="f-sec">
+            <label class="check"><input type="checkbox" id="m-attivo"> <span>Mostra il meteo su Casa</span></label>
+            <label class="check" id="m-sfondo-l"><input type="checkbox" id="m-sfondo"> <span>Lo sfondo segue il tempo: sole, nuvole, pioggia, neve, nebbia</span></label>
+          </div>
+          <div class="f-sec" id="m-fonti">
+            <h3>Da dove arrivano i dati</h3>
+            <label class="campo">Servizio meteo <select id="m-entita"></select></label>
+            <label class="campo">Temperatura esterna <select id="m-temperatura"></select></label>
+            <label class="campo">Umidità esterna <select id="m-umidita"></select></label>
+          </div>
+        </div>
+
         <div id="ind-edit" hidden>
           <p class="note" id="i-descr"></p>
           <div class="f-sec">
