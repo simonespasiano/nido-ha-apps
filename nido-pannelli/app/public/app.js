@@ -37,7 +37,7 @@ const DESCR_IND = {
 const NOMI_GRUPPO = { luci: 'luci accese', aperture: 'aperte', persone: 'a casa', batterie: 'scariche', elenco: 'scelte' };
 const NOMI_QUANDO = { sempre: 'sempre', attivo: 'se attiva', soglia: 'sopra soglia' };
 
-const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, menu: false };
+const S = { ov: null, slug: null, cfg: null, salvata: '', pagina: 0, sel: null, ent: [], stati: {}, entScopo: null, icoScopo: null, dominio: null, vista: 'casa', quadrante: {} };
 
 const pannello = () => S.ov?.pannelli.find(p => p.slug === S.slug);
 const paginaCorrente = () => S.cfg?.pagine[S.pagina] ?? null;
@@ -66,13 +66,14 @@ function apriPannello() {
   const p = pannello();
   S.cfg = p ? structuredClone(p.config) : { pagine: [], barra: { wifi: true, batteria: true, indicatori: [] } };
   S.salvata = JSON.stringify(S.cfg);
-  S.pagina = 0; S.sel = null; S.menu = false;
-  render();
+  S.pagina = 0; S.sel = null; S.vista = 'casa'; S.quadrante = {};
+  render(); aggiornaStati();
 }
 
 async function aggiornaStati() {
   const ent = [...new Set((S.cfg?.pagine ?? []).flatMap(p => p.card.flatMap(c => [c.entita, ...(c.pulsanti ?? []).map(b => b.entita)])))];
   try {
+    if (S.slug) S.quadrante = await api(`api/quadrante?p=${encodeURIComponent(S.slug)}`);
     if (ent.length) Object.assign(S.stati, await api(`api/stati?e=${encodeURIComponent(ent.join(','))}`));
     renderAnteprima();
   } catch { /* riprova al giro dopo */ }
@@ -110,10 +111,11 @@ function renderTesta() {
 
 function renderPagine() {
   const pg = S.cfg.pagine;
-  $('#lista-pagine').innerHTML = pg.length ? pg.map((p, i) => `<li><button type="button" data-i="${i}" aria-current="${i === S.pagina}">
+  $('#lista-pagine').innerHTML = pg.length ? pg.map((p, i) => `<li><button type="button" data-i="${i}" aria-current="${S.vista === 'mie' && i === S.pagina}">
     <i class="mdi mdi-${esc(p.icona)}"></i>${esc(p.nome)}<small>${p.card.length}</small></button></li>`).join('')
     : '<li class="note">Nessuna pagina: creane una con "+ Pagina" o usa le pagine NIDO pronte.</li>';
-  const p = paginaCorrente();
+  $('#pagine-fisse').innerHTML = Quadrante.PAGINE.map(x => `<button type="button" class="chip small${S.vista === x.id ? ' on' : ''}" data-vista="${x.id}" aria-pressed="${S.vista === x.id}"><i class="mdi mdi-${x.icona}"></i> ${x.nome}</button>`).join('');
+  const p = S.vista === 'mie' ? paginaCorrente() : null;
   $('#pagina-edit').hidden = !p;
   if (p) {
     if (document.activeElement !== $('#pg-nome')) $('#pg-nome').value = p.nome;
@@ -126,6 +128,7 @@ function renderPagine() {
   $('#btn-pagina').disabled = piena;
   $('#btn-pg-scenari').disabled = piena;
   $('#btn-pagina').title = piena ? `Al massimo ${S.ov.maxPagine} pagine: di più non stanno nel menu del pannello` : '';
+  $('#btn-card').hidden = S.vista !== 'mie';
   $('#btn-card').disabled = !p;
 }
 
@@ -155,25 +158,14 @@ function layout(cards) {
   });
 }
 
-/** Il menu del pannello: un cerchio per pagina più Sistema, disposti come nel firmware. */
-function menuPannello(pg) {
-  const voci = [...pg.map((x, i) => ({ nome: x.nome, icona: x.icona, colore: x.colore, i })), { nome: 'Sistema', icona: 'cog', colore: '94A3B8' }];
-  const n = voci.length;
-  return `<div class="p-menu">${voci.map((v, k) => {
-    const a = (n <= 2 ? 180 + k * 180 : -90 + k * 360 / n) * Math.PI / 180;
-    const lunga = v.nome.split(' ').some(w => w.length > 9);
-    return `<button type="button" class="p-voce${lunga ? ' lunga' : ''}" ${v.i == null ? 'disabled title="Pagina fissa del pannello"' : `data-i="${v.i}"`}
-      style="background:#${esc(v.colore)};left:${Math.round(240 + 172 * Math.cos(a)) - 56}px;top:${Math.round(240 + 172 * Math.sin(a)) - 56}px"><i class="mdi mdi-${esc(v.icona)}"></i><span>${esc(v.nome)}</span></button>`;
-  }).join('')}
-    <div class="p-stato">84% <i class="mdi mdi-battery-80"></i><i class="mdi mdi-power-plug"></i><i class="mdi mdi-wifi-strength-4"></i></div>
-    <span class="p-tondo centro"><i class="mdi mdi-home"></i></span></div>`;
-}
-
 function renderAnteprima() {
   const sc = $('#schermo');
   const pg = S.cfg.pagine, p = paginaCorrente();
-  sc.style.background = `#${S.menu || !p ? '1C2B6B' : S.ov.sfondi[p.colore] ?? '1C2B6B'}`;
-  if (S.menu) { sc.innerHTML = menuPannello(pg); ridimensiona(); return; }
+  const fissa = S.vista !== 'mie';
+  sc.style.background = fissa ? Quadrante.FONDO[S.vista] : `#${S.ov.sfondi[p?.colore] ?? '1C2B6B'}`;
+  $('#nota-anteprima').textContent = fissa ? 'Tocca i cerchi per girare tra le pagine, come sul pannello. Qui i comandi non partono.'
+    : 'Tocca una card o il nome di una pagina per modificarli. Il cerchio con la casa torna al quadrante.';
+  if (fissa) { sc.innerHTML = Quadrante.html(S.vista, S.quadrante, pg); ridimensiona(); return; }
   let griglia;
   if (!pg.length) griglia = `<div class="p-vuoto">Le tue pagine si creano dall'app NIDO Pannelli in Home Assistant</div>`;
   else if (!p.card.length) griglia = `<div class="p-vuoto">Pagina vuota: aggiungi le card</div>`;
@@ -204,7 +196,7 @@ function renderAnteprima() {
     }).join('')}</div></div>`;
   }
   // in alto: il cerchio che torna a Casa e i nomi delle pagine
-  const testa = `<button type="button" class="p-tondo" id="p-casa" title="Mostra il menu" aria-label="Mostra il menu"><i class="mdi mdi-home"></i></button>
+  const testa = `<button type="button" class="p-tondo" id="p-casa" title="Torna a Casa" aria-label="Torna a Casa"><i class="mdi mdi-home"></i></button>
     <div class="p-schede">${pg.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.pagina ? 'on' : ''}"${i === S.pagina ? ` style="background:#${esc(x.colore)}"` : ''}><i class="mdi mdi-${esc(x.icona)}"></i>${esc(x.nome)}</button>`).join('')}</div>`;
   const scroll = $('.p-griglia', sc)?.scrollTop ?? 0, scrollX = $('.p-schede', sc)?.scrollLeft ?? 0;
   sc.innerHTML = testa + griglia;
@@ -303,20 +295,27 @@ function renderInd(ind) {
 /** Applica una modifica e ridisegna. */
 function modifica(fn) { fn(); render(); }
 
+/** Mostra una pagina fissa del pannello nell'anteprima. */
+function apriVista(v) { S.vista = v; S.sel = null; render(); }
+
 // ── selezione dall'anteprima ──
-$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; S.menu = false; render(); } });
+$('#pagine-fisse').addEventListener('click', ev => { const b = ev.target.closest('[data-vista]'); if (b) apriVista(b.dataset.vista); });
+$('#lista-pagine').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (b) { S.pagina = Number(b.dataset.i); S.sel = null; S.vista = 'mie'; render(); } });
 $('#lista-ind').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b) { S.sel = { tipo: 'ind', id: b.dataset.id }; render(); } });
 $('#schermo').addEventListener('click', ev => {
-  if (ev.target.closest('#p-casa')) { S.menu = true; S.sel = null; render(); return; }
-  if (ev.target.closest('.p-tondo.centro')) { S.menu = false; render(); return; }
-  const nav = ev.target.closest('[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; S.menu = false; render(); return; }
+  if (ev.target.closest('#p-casa')) { apriVista('casa'); return; }
+  const t = S.vista === 'mie' ? null : Quadrante.tocco(ev.target);
+  if (t === 'comando') { toast('Dall\'anteprima i comandi non partono'); return; }
+  if (t === 'ridisegna') { renderAnteprima(); return; }
+  if (t) { apriVista(t); return; }
+  const nav = ev.target.closest('[data-i]'); if (nav) { S.pagina = Number(nav.dataset.i); S.sel = null; S.vista = 'mie'; render(); return; }
   const card = ev.target.closest('.p-card'); if (card) { S.sel = { tipo: 'card', id: card.dataset.id }; renderAnteprima(); renderBarra(); renderEditor(); }
 });
 
 // ── pagine ──
 $('#btn-pagina').addEventListener('click', () => modifica(() => {
   if (S.cfg.pagine.length >= S.ov.maxPagine) return;
-  S.menu = false;
+  S.vista = 'mie';
   S.cfg.pagine.push({ id: uid(), nome: `Pagina ${S.cfg.pagine.length + 1}`, icona: 'view-dashboard', colore: S.ov.coloriPagine[S.cfg.pagine.length % S.ov.coloriPagine.length], card: [] });
   S.pagina = S.cfg.pagine.length - 1; S.sel = null;
   setTimeout(() => $('#pg-nome').select(), 0);
@@ -330,14 +329,14 @@ $('#pg-giu').addEventListener('click', () => spostaPagina(1));
 $('#pg-elimina').addEventListener('click', () => {
   const p = paginaCorrente(); if (!p) return;
   if (p.card.length && !confirm(`Eliminare la pagina "${p.nome}" con ${p.card.length} card?`)) return;
-  modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; });
+  modifica(() => { S.cfg.pagine.splice(S.pagina, 1); S.pagina = Math.max(0, S.pagina - 1); S.sel = null; if (!S.cfg.pagine.length) S.vista = 'casa'; });
 });
 $('#btn-pg-scenari').addEventListener('click', async () => {
   try {
     const { pagina } = await api('api/pronte/scenari');
     if (!pagina) { toast('Non ho trovato tapparelle in Home Assistant', true); return; }
     const conScenari = pagina.card.some(c => c.pulsanti.length);
-    modifica(() => { S.cfg.pagine.push(pagina); S.pagina = S.cfg.pagine.length - 1; S.sel = null; S.menu = false; });
+    modifica(() => { S.cfg.pagine.push(pagina); S.pagina = S.cfg.pagine.length - 1; S.sel = null; S.vista = 'mie'; });
     toast(conScenari ? 'Pagina creata: tocca una card per scegliere i suoi scenari' : 'Pagina creata, ma non ho trovato scenari: creali in NIDO Tapparelle', !conScenari);
   } catch (e) { toast(e.message, true); }
 });
@@ -347,7 +346,7 @@ $('#btn-pronte').addEventListener('click', async () => {
   try {
     const r = await api('api/pronte');
     if (!r.pagine.length) { toast('Non ho trovato luci, prese o scene in Home Assistant', true); return; }
-    modifica(() => { S.cfg.pagine = r.pagine; S.pagina = 0; S.sel = null; S.menu = false; });
+    modifica(() => { S.cfg.pagine = r.pagine; S.pagina = 0; S.sel = null; S.vista = 'mie'; });
     toast(`${r.pagine.length} pagine pronte: controllale e premi "Salva e invia"`);
   } catch (e) { toast(e.message, true); }
 });

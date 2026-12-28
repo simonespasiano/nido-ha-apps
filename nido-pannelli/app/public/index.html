@@ -29,7 +29,7 @@
       <div class="col-sx">
         <section class="card" aria-labelledby="t-pagine">
           <div class="card-head"><h2 id="t-pagine">Pagine</h2><button class="btn small" id="btn-pagina" type="button">+ Pagina</button></div>
-          <p class="note">Sono i cerchi del menu, che si apre toccando il centro della pagina Casa. Clima, tapparelle, pappa e camera ci sono già sul pannello.</p>
+          <p class="note">Le tue pagine sono i cerchi del menu, che si apre toccando il centro della pagina Casa.</p>
           <ol id="lista-pagine" class="lista"></ol>
           <div id="pagina-edit" class="f-sec" hidden>
             <h3>Pagina selezionata</h3>
@@ -44,6 +44,8 @@
           </div>
           <button class="btn small" id="btn-pg-scenari" type="button"><i class="mdi mdi-window-shutter"></i> Scenari di ogni tapparella</button>
           <button class="btn small" id="btn-pronte" type="button">Usa le pagine NIDO pronte…</button>
+          <h3>Pagine fisse del pannello</h3>
+          <div id="pagine-fisse" class="chips" role="group" aria-label="Pagine fisse del pannello"></div>
         </section>
 
         <section class="card" aria-labelledby="t-barra" id="sez-barra" hidden>
@@ -75,7 +77,7 @@
         </div>
         <div class="sotto-anteprima">
           <button class="btn primary" id="btn-card" type="button">+ Aggiungi card</button>
-          <p class="note">Tocca una card o il nome di una pagina per modificarli. Il cerchio con la casa mostra il menu.</p>
+          <p class="note" id="nota-anteprima"></p>
         </div>
       </section>
 
@@ -200,6 +202,7 @@
   </dialog>
 
   <div id="toast" hidden></div>
+  <script src="quadrante.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

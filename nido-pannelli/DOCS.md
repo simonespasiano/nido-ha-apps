@@ -36,12 +36,13 @@ ESPHome non permette ad altre app di avviare la compilazione, per questo l'ultim
 ## Come si usa
 
 - **Pagine**: a sinistra crei, rinomini, ordini ed elimini le pagine (al massimo 5). Sul pannello sono i cerchi del menu, che si apre toccando il centro della pagina Casa; l'ultimo cerchio è sempre *Sistema*.
-- **Pagine già fatte**: Clima, Tapparelle con gli scenari, Pappa e Camera sono pagine fisse del pannello. Se le avevi ricreate qui, puoi eliminarle.
+- **Pagine fisse del pannello**: Casa, Clima, Scenari, Tapparella, Pappa, Camera, Sistema e Riposo fanno parte del firmware. Le apri dall'elenco sotto le tue pagine, per vederle; non si modificano. Se le avevi ricreate tra le tue, puoi eliminarle.
 - **Pagine NIDO pronte**: *Usa le pagine NIDO pronte* crea Luci, Prese, Scene e Casa con le entità trovate. Poi le modifichi come vuoi.
 - **Scenari di ogni tapparella**: crea una pagina con una card per tapparella e due scenari ciascuna. Se il nome di uno scenario contiene quello della tapparella o della stanza ("Cucina notte") lo mette lì, altrimenti propone i primi due. Uno scenario muove tutte le tapparelle che hai scelto in NIDO Tapparelle: per comandarne una sola serve uno scenario con solo quella.
 - **Colore della pagina**: colora la scheda in alto, il cerchio del menu e il fondo.
 - **Card**: *+ Aggiungi card* apre l'elenco delle entità di Home Assistant, diviso per stanza. Tipo, azione, icona e colore vengono proposti in base all'entità e si possono cambiare.
-- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Tocca una card o il nome di una pagina per modificarli; il cerchio con la casa mostra il menu.
+- **Anteprima**: è il pannello a grandezza reale (480×480) con gli stati veri. Parte da Casa con il quadrante: tocca i cerchi per girare tra le pagine. Nelle tue pagine tocca una card o il nome di una pagina per modificarli.
+- Nell'anello di Casa il riscaldamento già acceso oggi e i pasti precedenti all'ultimo si vedono solo sul pannello, che li tiene a mente da sé.
 - **Salva e invia** manda le pagine al pannello. Il pannello si aggiorna in pochi secondi.
 
 ## Tipi di card

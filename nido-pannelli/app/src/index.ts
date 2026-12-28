@@ -9,11 +9,12 @@ import { DemoHome } from './demo.js';
 import { HttpError, MiniServer } from './http.js';
 import { MAX_PAGINE, Pannelli, vistaIn } from './pannelli.js';
 import { PRESET } from './barra.js';
+import { datiQuadrante } from './quadrante.js';
 import { paginePronte, paginaScenari } from './pronte.js';
 import { ICONE } from './icone.js';
 import { COLORI, COLORI_PAGINE, SFONDI, azioniPossibili, proposta, pulsanteProposto } from './formato.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (m: string) => console.log(`[nido-pannelli] ${m}`);
 const who = (req: IncomingMessage) => { const w = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name']; return (Array.isArray(w) ? w[0] : w) ?? null; };
@@ -51,6 +52,9 @@ async function main() {
     pannelli: pannelli.elenco(), icone: Object.keys(ICONE), colori: COLORI, sfondi: SFONDI, coloriPagine: COLORI_PAGINE, maxPagine: MAX_PAGINE, preset: PRESET,
     notifiche: home.notifiche().length,
   }));
+
+  // Stati delle pagine fisse del pannello, per l'anteprima
+  app.get('/api/quadrante', (_p, q) => datiQuadrante(home, (q.get('p') ?? '').replace(/[^a-z0-9_]/g, '')));
 
   app.get('/api/entities', () => home.states()
     .filter(s => DOMINI.has(s.entity_id.split('.')[0]))

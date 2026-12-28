@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- **Il quadrante nell'anteprima**: si apre su Casa con l'anello delle 24 ore, come il pannello vero, e toccando i cerchi si gira tra tutte le pagine
+- Anche Clima, Scenari, Tapparella, Pappa, Camera, Menu, Sistema e Riposo si vedono con gli stati veri. Si guardano ma non si modificano, e i comandi non partono
+- Nuovo elenco **Pagine fisse del pannello** per aprirle direttamente
+- Sul telefono l'anteprima è la prima cosa che si vede
+- Batteria, Wi-Fi, luminosità e volume sono quelli del pannello, non più un esempio
+
 ## 0.5.0
 
 - **Card Scenari**: più pulsanti nella stessa card, 2 in mezza riga e 4 a riga intera. Ogni pulsante ha nome, icona, colore e comando propri: scenari, scene, script, o Apri e Chiudi di una tapparella
