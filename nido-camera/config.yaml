@@ -1,5 +1,5 @@
 name: NIDO Camera
-version: "0.3.0"
+version: "0.3.1"
 slug: nido_camera
 description: Camera HomeKit (Aqara G3) in Home Assistant con go2rtc - diretta, foto, registrazione al movimento, notifiche con foto e regole di privacy
 url: https://github.com/simonespasiano/nido-ha-apps

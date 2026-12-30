@@ -13,6 +13,8 @@ export const STREAM = 'camera';
 export const GO2RTC_API_PORT = 18984;
 // porta UDP su cui la camera HomeKit manda il video: propria, perché quella predefinita (8443) può essere di un altro go2rtc
 const SRTP_PORT = 18985;
+// go2rtc sceglie il formato con più pixel, anche se è in 4:3 (1280x960 invece di 1280x720): con questo limite resta il 16:9
+const MAX_HEIGHT = 720;
 const API = `http://127.0.0.1:${GO2RTC_API_PORT}`;
 
 export interface BackendStatus { kind: 'go2rtc' | 'demo'; running: boolean; source: string | null; active: boolean; consumers: number; error: string | null }
@@ -74,7 +76,7 @@ export class Go2rtcBackend implements Backend {
       'streams:',
     ];
     // l'audio HomeKit (AAC-ELD) non è riproducibile dai browser: go2rtc aggiunge una traccia AAC con ffmpeg
-    if (this.source) lines.push(`  ${STREAM}:`, `    - ${q(`hass:${this.source}`)}`, `    - ${q(`ffmpeg:${STREAM}#audio=aac`)}`);
+    if (this.source) lines.push(`  ${STREAM}:`, `    - ${q(`hass:${this.source}#maxheight=${MAX_HEIGHT}`)}`, `    - ${q(`ffmpeg:${STREAM}#audio=aac`)}`);
     else lines.push('  {}');
     writeFileSync(`${this.dataDir}/go2rtc.yaml`, lines.join('\n') + '\n');
   }
