@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Diretta, registrazioni e foto prese dal video in 16:9 (1280×720): go2rtc poteva scegliere il formato 4:3 della camera, con le bande nere ai lati
+
 ## 0.3.0
 
 - **Diretta più affidabile**: se il collegamento dà errore, non parte o l'immagine si blocca, l'app riprova da sola. Prima il lettore restava fermo

@@ -11,7 +11,7 @@ import { Engine, MODE_LABEL } from './engine.js';
 import { Bridge } from './bridge.js';
 import { setupPlancia } from './plancia.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 const here = dirname(fileURLToPath(import.meta.url));
 const opts = loadOptions();
 const store = new Store(DATA_DIR);
